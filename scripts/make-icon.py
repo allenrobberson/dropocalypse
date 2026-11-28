@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Dropocalypse icon (original artwork): rainbow equalizer bars inside a glowing neon teardrop,
+"""Draws the Dropocalypse icon (original artwork): rainbow equalizer bars inside a neon teardrop outline,
 on a transparent background, and writes every platform's icon files:
 
   Resources/AppIcon-1024.png, Resources/AppIcon.icns     Mac
@@ -122,10 +122,9 @@ def place(mark, size, fill, width=None):
 
 
 def main():
-    # Neon look: richer colours with a soft glow. The glow is left off the tiny sizes, where it
-    # would only blur the shape.
-    big = neon(draw_mark())
-    medium = neon(draw_mark(stroke=0.016))                # 33-48 px: thicker outline
+    # Richer colours with no glow: clean, crisp edges at every size.
+    big = neon(draw_mark(), glow=False)
+    medium = neon(draw_mark(stroke=0.016), glow=False)    # 33-48 px: thicker outline
     tiny = neon(draw_mark(stroke=0.03, n=5), glow=False)  # 32 px and below: 5 bars, bold outline
 
     def icon(size, fill):
