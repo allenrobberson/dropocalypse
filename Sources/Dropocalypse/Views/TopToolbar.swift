@@ -29,6 +29,7 @@ struct TopToolbar: View {
     private var verticalBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                BackgroundPromptView(model: model)   // here, not on the audience's screen
 
                 section("Visuals") {
                     Menu {

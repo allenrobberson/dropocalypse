@@ -10,6 +10,7 @@
 #include "renderer.h"
 #include "milkdrop.h"
 #include "milkdrop_bundled.h"
+#include "logo_background.h"
 #include "remote_json.h"
 #include "remote_server.h"
 
@@ -792,7 +793,8 @@ static void drawPrivacyNotice() {
     if (g.settings.privacyNoticeSeen || kStoreEdition) return;   // the Store edition never contacts GitHub
     if (!ImGui::IsPopupOpen("Welcome to Dropocalypse")) ImGui::OpenPopup("Welcome to Dropocalypse");
     ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    // Near the top, so the logo in the middle stays in view for the preview.
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 70 * g.dpi), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(460 * g.dpi, 0));
     if (ImGui::BeginPopupModal("Welcome to Dropocalypse", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
         ImGui::TextWrapped("Your audio is analyzed live on this computer and never sent anywhere. It's only saved if you press Record.");
@@ -851,7 +853,8 @@ static void drawWhatsNew() {
     const char* id = "What's new in Dropocalypse###whatsnew";
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id);
     ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    // Near the top, so the logo in the middle stays in view for the preview.
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 70 * g.dpi), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(std::min(520 * g.dpi, io.DisplaySize.x - 40), 0));
     if (ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
         const ImVec4 accent(1.0f, 0.45f, 0.75f, 1);
@@ -1010,9 +1013,22 @@ static void loadItems() {
     applyItems();
 }
 
+/// "Make the background transparent?" after adding a picture with a solid background (drawn by
+/// drawBackgroundPrompt). While it's open the item shows the result live on the visuals.
+struct BackgroundPrompt {
+    bool active = false;
+    bool previewing = false;   // false: asking; true: showing the transparent version
+    bool holes = false;        // also clear enclosed areas (inside letters)
+    std::string file;          // the item it's for (found again by its file, in case items moved)
+    LogoImage original;
+    std::vector<uint8_t> clear;   // the transparent version, straight RGBA
+};
+static BackgroundPrompt gBg;
+
 /// Adds an image as a new item, or replaces the item picked with Replace... When all four slots
-/// are full, a new image replaces the last one.
-static void loadLogoFrom(const std::wstring& path) {
+/// are full, a new image replaces the last one. Pictures with a solid background get the offer to
+/// make it transparent (not ones from the phone, which already asked).
+static void loadLogoFrom(const std::wstring& path, bool askBackground = true) {
     int slot = g.pendingReplace;
     g.pendingReplace = -1;
     LogoImage img;
@@ -1041,6 +1057,14 @@ static void loadLogoFrom(const std::wstring& path) {
     }
     g.settings.r.showLogo = true;
     g.errorMessage.clear();
+    const LogoImage& added = g.itemImages[slot];
+    if (askBackground && added.width > 0 &&
+        !logo_has_transparency(added.rgba.data(), added.width, added.height)) {
+        gBg = BackgroundPrompt();
+        gBg.active = true;
+        gBg.file = it.file;
+        gBg.original = added;
+    }
     applyItems();
 }
 
@@ -1863,7 +1887,7 @@ static void remoteUpload(int client, const std::string& bytes, const std::string
     const size_t before = g.settings.items.size();
     const std::string firstFile = slot >= 0 && slot < (int)before ? g.settings.items[slot].file : "";
     g.errorMessage.clear();
-    loadLogoFrom(tmp);
+    loadLogoFrom(tmp, false);   // the phone already offered to clear the background
     deleteItemFile(tmp);
     const bool added = g.settings.items.size() > before ||
                        (slot >= 0 && slot < (int)g.settings.items.size() && g.settings.items[slot].file != firstFile);
@@ -2082,6 +2106,88 @@ static void phonePanelBody() {
         ImGui::TextDisabled("Disconnected phones need to scan a new QR code.");
     }
     ImGui::PopTextWrapPos();
+}
+
+// ---- "Make the background transparent?" (shared/remote/logo_background.cpp does the work).
+static int backgroundPromptSlot() {
+    for (size_t i = 0; i < g.settings.items.size(); ++i)
+        if (!g.settings.items[i].isText && g.settings.items[i].file == gBg.file) return (int)i;
+    return -1;
+}
+
+/// Shows the transparent version on the visuals (premultiplied, as the renderer wants it).
+static void showClearBackground(int slot) {
+    const LogoImage& o = gBg.original;
+    gBg.clear.resize(o.rgba.size());
+    logo_remove_background(o.rgba.data(), gBg.clear.data(), o.width, o.height, gBg.holes ? 1 : 0);
+    LogoImage img;
+    img.width = o.width;
+    img.height = o.height;
+    img.rgba = gBg.clear;
+    for (size_t p = 0; p < img.rgba.size(); p += 4) {
+        const unsigned a = img.rgba[p + 3];
+        for (int c = 0; c < 3; ++c) img.rgba[p + c] = (uint8_t)((img.rgba[p + c] * a + 127) / 255);
+    }
+    g.itemImages[slot] = std::move(img);
+    applyItems();
+}
+
+/// Keeps the transparent version (saved as a PNG, so it stays after a restart) or goes back.
+static void finishBackgroundPrompt(int slot, bool keep) {
+    if (slot >= 0) {
+        if (keep && !gBg.clear.empty()) {
+            size_t size = 0;
+            uint8_t* png = logo_encode_png(gBg.clear.data(), gBg.original.width, gBg.original.height, &size);
+            static unsigned counter = 0;
+            const std::wstring dest = dataPath(L"logo-" + std::to_wstring((long long)std::time(nullptr)) + L"-clear-" +
+                                               std::to_wstring(++counter) + L".png");
+            if (png) {
+                writeFile(dest, std::string((const char*)png, size));
+                logo_free(png);
+                OverlayItemInfo& it = g.settings.items[slot];
+                if (isOwnItemFile(it)) deleteItemFile(widen(it.file));
+                it.file = narrow(dest);
+            }
+        } else {
+            g.itemImages[slot] = gBg.original;
+            applyItems();
+        }
+    }
+    gBg = BackgroundPrompt();
+}
+
+static void drawBackgroundPrompt() {
+    if (!gBg.active) return;
+    const int slot = backgroundPromptSlot();
+    if (slot < 0) { gBg = BackgroundPrompt(); return; }   // the item was removed meanwhile
+    ImGuiIO& io = ImGui::GetIO();
+    const float w = std::min(420 * g.dpi, io.DisplaySize.x - 32 * g.dpi);
+    // Near the top, so the logo in the middle stays in view for the preview.
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 70 * g.dpi), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(w, 0));
+    ImGui::Begin("Transparent background", nullptr,
+                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushTextWrapPos(0);
+    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (!gBg.previewing) {
+        ImGui::TextUnformatted("This picture has a solid background. Make the background transparent?");
+        ImGui::TextDisabled("Works best for logos on a plain color.");
+        if (ui3d::button("No, keep it", ImVec2(half, 0))) finishBackgroundPrompt(slot, false);
+        ImGui::SameLine();
+        if (ui3d::button("Yes", ImVec2(half, 0))) {
+            gBg.previewing = true;
+            showClearBackground(slot);
+        }
+    } else {
+        ImGui::TextUnformatted("Here's how it looks on the visuals.");
+        if (ui3d::toggle("Also clear enclosed areas (like inside letters)", &gBg.holes)) showClearBackground(slot);
+        if (ui3d::button("Use the original", ImVec2(half, 0))) finishBackgroundPrompt(slot, false);
+        ImGui::SameLine();
+        if (ui3d::button("Use it", ImVec2(half, 0))) finishBackgroundPrompt(slot, true);
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::End();
 }
 
 // ---- Panel contents, shared by the toolbar's drop-downs and the detached controls window.
@@ -2642,6 +2748,7 @@ static void drawControlsPanel() {
     if (ui3d::button("Attach controls to the visuals", ImVec2(full, 0))) g.wantDetach = 0;
     ImGui::PopItemWidth();
     ImGui::End();
+    drawBackgroundPrompt();   // here, not on the audience's screen
 }
 
 static void drawNotices() {
@@ -3184,7 +3291,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdLine, int nCmdShow) {
         }
 
         if (g.settings.controlsDetached) g.toolbarVisible = false;
-        const bool notice = nowSeconds() < g.recordNoticeUntil || !g.errorMessage.empty() || !g.audio.isRunning();
+        const bool notice = nowSeconds() < g.recordNoticeUntil || !g.errorMessage.empty() || !g.audio.isRunning() ||
+                            gBg.active;
         const bool needUi = uiFrameNeeded(g.toolbarVisible, false, notice,
                                           !g.settings.privacyNoticeSeen && !kStoreEdition);
         if (!needUi) {
@@ -3220,6 +3328,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdLine, int nCmdShow) {
         if (!g.settings.controlsDetached) drawToolbar(dt);
         drawPrivacyNotice();
         drawWhatsNew();
+        if (!g.settings.controlsDetached) drawBackgroundPrompt();
         drawNotices();
 
         ImGui::Render();

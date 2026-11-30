@@ -265,11 +265,13 @@ int main(int argc, char** argv) {
     // --preview=DIR: like --self-test, but saves the visuals (no toolbar) of every frame after a
     // warm-up into DIR as NNNN.ppm, with their times in DIR/times.txt. Used to make the README GIFs.
     std::string previewDir;
+    std::vector<std::string> openFiles;
     double previewWarmup = 4.0, previewSeconds = 4.4;
     int previewW = 720, previewH = 406;   // --preview-size=WxH (e.g. 720x1280 for vertical clips)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--updated") updated = true;
+        if (!a.empty() && a[0] != '-') openFiles.push_back(a);   // "Open with Dropocalypse": add as logos
         if (a.rfind("--preview=", 0) == 0) { previewDir = a.substr(10); selfTest = true; }
         if (a.rfind("--preview-seconds=", 0) == 0) previewSeconds = std::max(0.5, std::atof(a.c_str() + 18));
         if (a.rfind("--preview-size=", 0) == 0) {
@@ -345,6 +347,7 @@ int main(int argc, char** argv) {
     installCallbacks(g.window);
 
     loadItems();
+    for (const std::string& f : openFiles) loadLogoFrom(widen(f));
 
     refreshSources();   // fills in a moment later, off the UI thread
     startAudio();
@@ -470,6 +473,7 @@ int main(int argc, char** argv) {
         if (!g.settings.controlsDetached) drawToolbar(dt);
         drawPrivacyNotice();
         drawWhatsNew();
+        if (!g.settings.controlsDetached) drawBackgroundPrompt();
         drawNotices();
 
         ImGui::Render();

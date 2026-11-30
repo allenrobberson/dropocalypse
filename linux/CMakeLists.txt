@@ -42,6 +42,7 @@ add_executable(dropocalypse
     src/recorder.cpp
     src/milkdrop_host.cpp
     ../shared/remote/remote_server.cpp
+    ../shared/remote/logo_background.cpp
     ../shared/remote/qrcodegen.c
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -60,7 +61,7 @@ target_link_libraries(dropocalypse PRIVATE glfw OpenGL::GL CURL::libcurl PkgConf
 add_executable(dropocalypse_tests ../windows/tests/core_logic_test.cpp)
 target_include_directories(dropocalypse_tests PRIVATE ../windows/src)
 add_executable(remote_server_tests ../shared/remote/tests/remote_server_test.cpp
-    ../shared/remote/remote_server.cpp ../shared/remote/qrcodegen.c)
+    ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/qrcodegen.c)
 target_include_directories(remote_server_tests PRIVATE ../shared/remote ../shared/remote/include)
 target_link_libraries(remote_server_tests PRIVATE Threads::Threads)
 

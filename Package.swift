@@ -14,7 +14,7 @@ let package = Package(
             name: "DropoRemote",
             path: "shared/remote",
             exclude: ["page.html", "schema.json", "tests"],
-            sources: ["remote_server.cpp", "qrcodegen.c"],
+            sources: ["remote_server.cpp", "logo_background.cpp", "qrcodegen.c"],
             publicHeadersPath: "include",
             cxxSettings: [.headerSearchPath(".")]
         ),

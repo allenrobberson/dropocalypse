@@ -1,5 +1,6 @@
 import AppKit
 import DropocalypseCore
+import DropoRemote
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -545,7 +546,7 @@ final class VisualizerModel: NSObject, ObservableObject {
                 return Renderer.ItemSource.text(OverlayLayout.cleanText(item.text), font: item.font, color: item.color)
             }
             guard let picture = self.image(for: item) else { return nil }
-            return Renderer.ItemSource.image(key: item.file, picture)
+            return Renderer.ItemSource.image(key: self.imageKeyOverride[item.id] ?? item.file, picture)
         }
         renderer?.setItems(sources)
         saveItems()
@@ -584,7 +585,7 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     /// Adds an image as a new item (or replaces the one picked with Replace…). When all slots
     /// are full, a new image replaces the last one.
-    func setLogo(_ image: NSImage, name: String?) {
+    func setLogo(_ image: NSImage, name: String?, askBackground: Bool = true) {
         // Save a PNG copy so the logo is still there next launch.
         let file = "logo-\(UUID().uuidString).png"
         guard let tiff = image.tiffRepresentation,
@@ -607,6 +608,104 @@ final class VisualizerModel: NSObject, ObservableObject {
         settings.showLogo = true
         errorMessage = nil
         pushItems()
+        if askBackground { offerClearBackground(for: item.id, image: image) }
+    }
+
+    // MARK: Transparent background (shared/remote/logo_background.cpp does the work)
+
+    /// "Make the background transparent?" for a picture with a solid background. While it's
+    /// open the item shows the result live on the visuals.
+    struct BackgroundPrompt {
+        let itemID: UUID
+        let original: NSImage
+        let rgba: [UInt8]       // straight RGBA, as the remover wants it
+        let width: Int
+        let height: Int
+        var previewing = false
+        var holes = false
+        var clear: NSImage?
+    }
+    @Published private(set) var backgroundPrompt: BackgroundPrompt?
+    /// While previewing, the renderer gets a different key so it takes the new picture.
+    private var imageKeyOverride: [UUID: String] = [:]
+
+    private func offerClearBackground(for id: UUID, image: NSImage) {
+        guard let (rgba, w, h) = Self.rgbaPixels(of: image),
+              logo_has_transparency(rgba, Int32(w), Int32(h)) == 0 else { return }
+        backgroundPrompt = BackgroundPrompt(itemID: id, original: image, rgba: rgba, width: w, height: h)
+    }
+
+    /// Yes: show the transparent version (again, after the "enclosed areas" switch changes).
+    func previewClearBackground(holes: Bool) {
+        guard var prompt = backgroundPrompt, let item = items.first(where: { $0.id == prompt.itemID }) else {
+            backgroundPrompt = nil
+            return
+        }
+        var out = [UInt8](repeating: 0, count: prompt.rgba.count)
+        logo_remove_background(prompt.rgba, &out, Int32(prompt.width), Int32(prompt.height), holes ? 1 : 0)
+        guard let clear = Self.image(fromRGBA: out, width: prompt.width, height: prompt.height) else { return }
+        prompt.previewing = true
+        prompt.holes = holes
+        prompt.clear = clear
+        backgroundPrompt = prompt
+        imageCache[item.id] = clear
+        imageKeyOverride[item.id] = item.file + "#clear\(holes ? 2 : 1)"
+        pushItems()
+    }
+
+    /// Use it (saved as a PNG, so it stays after a restart) or go back to the original.
+    func finishClearBackground(keep: Bool) {
+        guard let prompt = backgroundPrompt else { return }
+        backgroundPrompt = nil
+        imageKeyOverride[prompt.itemID] = nil
+        guard let index = items.firstIndex(where: { $0.id == prompt.itemID }) else { return }
+        if keep, let clear = prompt.clear, let tiff = clear.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+            let file = "logo-\(UUID().uuidString).png"
+            if (try? png.write(to: Self.supportDirectory.appendingPathComponent(file))) != nil {
+                deleteFile(of: items[index])
+                items[index].file = file
+                imageCache[prompt.itemID] = clear
+            }
+        } else {
+            imageCache[prompt.itemID] = prompt.original
+        }
+        pushItems()
+    }
+
+    /// The picture as straight RGBA bytes (at most 2048 pixels on the long side).
+    private static func rgbaPixels(of image: NSImage) -> ([UInt8], Int, Int)? {
+        var rect = CGRect(origin: .zero, size: image.size)
+        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        let scale = min(1, 2048 / Double(max(cg.width, cg.height)))
+        let w = max(1, Int(Double(cg.width) * scale)), h = max(1, Int(Double(cg.height) * scale))
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ok = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return nil }
+        for p in stride(from: 0, to: px.count, by: 4) {   // un-premultiply
+            let a = Int(px[p + 3])
+            if a > 0 && a < 255 {
+                for c in 0..<3 { px[p + c] = UInt8(min(255, (Int(px[p + c]) * 255 + a / 2) / a)) }
+            }
+        }
+        return (px, w, h)
+    }
+
+    private static func image(fromRGBA px: [UInt8], width: Int, height: Int) -> NSImage? {
+        guard let provider = CGDataProvider(data: Data(px) as CFData),
+              let cg = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
     }
 
     /// A picture sent from the phone remote: added like a dropped file, or swapped into item
@@ -621,7 +720,7 @@ final class VisualizerModel: NSObject, ObservableObject {
             return "That's the most: \(OverlayLayout.maxItems) at once. Remove one to add another."
         }
         errorMessage = nil
-        setLogo(image, name: name)
+        setLogo(image, name: name, askBackground: false)   // the phone already offered to clear it
         pendingReplace = nil
         return errorMessage
     }

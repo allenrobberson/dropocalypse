@@ -1,6 +1,9 @@
 // Tests for the phone remote server: pairing, one-time codes, tokens, WebSocket messages,
 // uploads, Disconnect, the QR encoder and the schema. Talks to the server over 127.0.0.1.
 #include "remote_server.h"
+#include "logo_background.h"
+
+#include <vector>
 
 #include <chrono>
 #include <cstdio>
@@ -91,6 +94,42 @@ static std::string between(const std::string& s, const std::string& a, const std
     if (p == std::string::npos) return "";
     p += a.size();
     return s.substr(p, s.find(b, p) - p);
+}
+
+// A white picture with a pink ring (white inside it), like a logo on a white background.
+static void testBackgroundRemoval() {
+    const int w = 60, h = 40;
+    std::vector<uint8_t> img((size_t)w * h * 4);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t* p = &img[((size_t)y * w + x) * 4];
+            const bool ring = x >= 20 && x < 40 && y >= 10 && y < 30, hole = x >= 26 && x < 34 && y >= 16 && y < 24;
+            p[0] = 255; p[1] = (ring && !hole) ? 62 : 255; p[2] = (ring && !hole) ? 165 : 255; p[3] = 255;
+        }
+    auto alpha = [&](const std::vector<uint8_t>& im, int x, int y) { return im[((size_t)y * w + x) * 4 + 3]; };
+    CHECK(!logo_has_transparency(img.data(), w, h));
+    std::vector<uint8_t> out(img.size());
+    logo_remove_background(img.data(), out.data(), w, h, 0);
+    CHECK(alpha(out, 0, 0) == 0 && alpha(out, w - 1, h - 1) == 0 && alpha(out, 10, 20) == 0);
+    CHECK(alpha(out, 22, 12) == 255);          // the ring stays
+    CHECK(alpha(out, 30, 20) == 255);          // the inside of the ring stays without "holes"
+    logo_remove_background(img.data(), out.data(), w, h, 1);
+    CHECK(alpha(out, 30, 20) == 0);            // and goes with it
+    CHECK(alpha(out, 22, 12) == 255);
+    size_t size = 0;
+    uint8_t* png = logo_encode_png(out.data(), w, h, &size);
+    CHECK(png && size > (size_t)w * h * 4 && std::memcmp(png, "\x89PNG\r\n\x1a\n", 8) == 0);
+    logo_free(png);
+
+    // The same picture inside a fully transparent border (the apps pad logos like this).
+    const int pw = w + 20, ph = h + 20;
+    std::vector<uint8_t> padded((size_t)pw * ph * 4, 0);
+    for (int y = 0; y < h; ++y)
+        std::memcpy(&padded[((size_t)(y + 10) * pw + 10) * 4], &img[(size_t)y * w * 4], (size_t)w * 4);
+    CHECK(!logo_has_transparency(padded.data(), pw, ph));
+    logo_remove_background(padded.data(), padded.data(), pw, ph, 0);
+    CHECK(padded[((size_t)10 * pw + 10) * 4 + 3] == 0);                  // background corner
+    CHECK(padded[((size_t)(12 + 10) * pw + 22 + 10) * 4 + 3] == 255);     // the ring
 }
 
 int main() {
@@ -234,6 +273,7 @@ int main() {
     CHECK(std::strstr(remote_schema_json(), "\"sections\"") != nullptr);
 
     remote_stop(s);
+    testBackgroundRemoval();
     if (failures) {
         std::printf("%d remote server test(s) failed\n", failures);
         return 1;

@@ -27,6 +27,13 @@ struct ContentView: View {
                     .zIndex(1)
             }
 
+            // "Make the background transparent?" after adding a picture with a solid background.
+            if model.backgroundPrompt != nil && !model.controlsDetached {
+                BackgroundPromptView(model: model)
+                    .padding(.top, model.topSafeInset + 70)
+                    .zIndex(2)
+            }
+
             // Recording messages ("Saved …"); shown in the controls window instead when it's detached.
             if let message = model.recordMessage, !model.controlsDetached {
                 HStack(spacing: 10) {

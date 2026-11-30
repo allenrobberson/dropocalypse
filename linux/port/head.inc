@@ -10,6 +10,7 @@
 #include "renderer.h"
 #include "milkdrop.h"
 #include "milkdrop_bundled.h"
+#include "logo_background.h"
 #include "remote_json.h"
 #include "remote_server.h"
 

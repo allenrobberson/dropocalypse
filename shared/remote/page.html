@@ -645,7 +645,8 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
     return clear > (a.length / 28) * 0.005;
   }
 
-  /// Makes the background see-through: finds the most common color around the edge, then floods
+  /// Makes the background see-through (the same steps as shared/remote/logo_background.cpp, which
+  /// the apps use for pictures added on the computer): finds the most common color around the edge, then floods
   /// in from the edge through pixels close to it (following gentle gradients and shadows), with
   /// soft edges. With holes on, matching areas inside the picture (inside an O or an A) go too.
   function removeBackground(d, holes) {
