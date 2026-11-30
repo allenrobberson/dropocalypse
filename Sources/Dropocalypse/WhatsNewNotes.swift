@@ -3,6 +3,9 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.6.8", [
+            "**Transparent backgrounds on the computer too.** When you add a picture with a plain background (with Add image, drag and drop or Replace), Dropocalypse asks whether to make the background transparent. Say **Yes** to see it on the visuals, then **Use it** or keep the original. You can also clear the inside of letters like O and A.",
+        ]),
         ("1.6.7", [
             "**Smoother recordings on the Mac.** Recording no longer does its work on the audio system's own thread, so the sound can't stutter or drop while you record.",
             "**Linux follows your speakers.** Switch between speakers, headphones or HDMI and Dropocalypse follows within a couple of seconds. The device list no longer freezes the window while it loads.",

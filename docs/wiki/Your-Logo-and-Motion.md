@@ -9,6 +9,8 @@ Dropocalypse is built around putting **your** logo on screen: a band, DJ name, v
 
 On a Mac, PNG, JPG, PDF and SVG work; on Windows, PNG, JPG, BMP, GIF and TIFF; on Linux, PNG, JPG, BMP, GIF and TGA. A **PNG with a transparent background**, around 1000 px on its long side, looks best. Empty transparent edges are trimmed automatically, so the logo bounces around its visible shape. Your logos are remembered between launches.
 
+**Plain background?** When you add a picture with a solid background (a logo on white, for example), Dropocalypse asks **Make the background transparent?** Click **Yes** to see the result on the visuals. Turn on **Also clear enclosed areas** to clear the inside of letters like O and A too, then click **Use it** (saved, so it stays transparent next time) or **Use the original**. It works best for logos and graphics on a plain or nearly plain color; it won't cut a person out of a busy photo. With the controls detached, the question appears in the controls window instead of on the audience's screen. The [phone remote](Phone-Remote) offers the same when you add a logo from your phone.
+
 ## Logos and text
 
 Show **up to 4 logos and text items at once**. In landscape they sit side by side, left to right; in **Portrait** (Look menu) they stack top to bottom. Each one shrinks to fit its space, and **Size** in the Logo menu sets them all. They all react to the same beat, each with a small offset in timing and direction so they don't move like clones.
@@ -18,7 +20,7 @@ The **Logo menu** in the toolbar lists your items:
 | Item | What it does |
 |---|---|
 | **1. band.png**, **2. "DJ NIGHT"** … | Each item, with **Replace…** (images), the **‹ ›** keys to move it (up / down in Portrait) and **Remove** |
-| **Add Logo… / Add image… (L)** | Adds an image. PNGs with a transparent background look best. Empty transparent edges are trimmed automatically so each logo bounces around its visible shape. |
+| **Add Logo… / Add image… (L)** | Adds an image. PNGs with a transparent background look best. Empty transparent edges are trimmed automatically so each logo bounces around its visible shape. If the picture has a solid background, Dropocalypse offers to make it transparent and shows the result on the visuals first. |
 | **Add Text** | Adds a text item. Type the words right in the list. |
 | **Remove all** | Removes every item (Mac: **File → Remove All Logos**) and goes back to the "YOUR LOGO" placeholder |
 | **Show Logos (G)** | Hides or shows them all without removing them, so you get visuals only |

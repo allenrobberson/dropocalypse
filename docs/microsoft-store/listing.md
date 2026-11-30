@@ -48,7 +48,7 @@ Dropocalypse is free and open source under the MIT license. Source code, guide a
 Note: Dropocalypse shows rapidly changing, flashing visuals. Viewer discretion is advised for people with photosensitive epilepsy.
 
 ## What's new in this version
-New in 1.6.7: Reliability fixes. Audio reconnects by itself if the input stops working, long pauses during a recording no longer use lots of memory, updates only download from GitHub, and every part of the app is replaced before an update starts. Also in this release: the phone remote (new in 1.6.6). Turn it on in the Phone menu, scan the QR code and control Dropocalypse from your phone's web browser, including adding a logo from your photos with one-tap background removal.
+New in 1.6.8: Transparent backgrounds in one click. When you add a logo with a plain background, Dropocalypse offers to make the background transparent and shows the result on the visuals before you keep it. The phone remote does the same when you add a logo from your phone's photos. Also recent: reliability fixes for audio, recording and updates, and the phone remote: scan a QR code and control Dropocalypse from your phone's web browser.
 
 ## Product features (up to 20, short)
 - 31 music-reactive styles plus MilkDrop presets

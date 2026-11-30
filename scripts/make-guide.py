@@ -558,7 +558,8 @@ def build():
     s.append(table(["Item", "What it does"], [
         ["Each item", "<b>Replace…</b> (images), the <b>‹ ›</b> keys to move it (up / down in Portrait), <b>Remove</b>"],
         ["<b>Add Logo…</b> / <b>Add image…</b> (L)", "Adds an image. Empty transparent edges are trimmed automatically so each "
-                                 "logo moves around its visible shape."],
+                                 "logo moves around its visible shape. If the picture has a solid background, "
+                                 "Dropocalypse offers to make it transparent (see below)."],
         ["<b>Add Text</b>", "Adds a text item: type the words right in the list, then pick Bold, Heavy, Serif or "
                             "Mono and one of six colors. It gets an outline so it reads over bright visuals."],
         ["<b>Remove all</b>", "Goes back to the “YOUR LOGO” placeholder (Mac: File → Remove All Logos)"],
@@ -567,6 +568,21 @@ def build():
     s.append(Spacer(1, 4))
     s.append(P("You can also drag images onto the window at any time; drop several to add them all.", small))
 
+    s.append(CondPageBreak(3.2 * inch))
+    s.append(sub("Making a plain background transparent"))
+    s.append(side_by_side(
+        shot("desktop-transparent.jpg", 2.6 * inch, "The preview on the visuals"),
+        [P("When you add a picture with a solid background (a logo on white, for example), Dropocalypse asks "
+           "<b>Make the background transparent?</b>", body),
+         Spacer(1, 4),
+         P("Click <b>Yes</b> to see the result right on the visuals. Turn on <b>Also clear enclosed areas</b> to clear "
+           "the inside of letters like O and A too. Then click <b>Use it</b> (it stays transparent next time) or "
+           "<b>Use the original</b>.", body),
+         Spacer(1, 4),
+         P("It works best for logos on a plain color. With the controls detached, the question shows in the controls "
+           "window, not on the audience's screen.", small)],
+        widths=[2.9 * inch, 3.6 * inch]))
+    s.append(Spacer(1, 6))
     s.append(sub("Motion menu: how the logo reacts to the bass"))
     s.append(P("0 turns a motion off completely; the highest setting is 1.5.", small))
     s.append(Spacer(1, 4))
@@ -891,7 +907,8 @@ def build():
         ["<b>My app or USB interface isn't listed</b>", "Open the app or plug it in, then click <b>Refresh list</b> in the Audio menu"],
         ["<b>My logo looks blurry</b>", "Use a larger image: about 1000 pixels on the long side is ideal"],
         ["<b>My logo has a white box around it</b>",
-         "The image has a solid background. Export it as a PNG with a transparent background."],
+         "The image has a solid background. Add it again (or Replace it) and answer <b>Yes</b> when Dropocalypse "
+         "offers to make the background transparent, or export it as a PNG with a transparent background."],
         ["<b>The toolbar won't appear</b>", "Move the mouse to the very top of the window, click anywhere, or press T"],
     ], [2.3 * inch, 4.2 * inch]))
 

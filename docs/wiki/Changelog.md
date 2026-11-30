@@ -2,6 +2,10 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.6.8
+- ✂️ **Transparent backgrounds on the computer.** Adding a picture with a solid background (Add image, drag and drop, or Replace) now asks **Make the background transparent?** **Yes** previews the result live on the visuals, with **Also clear enclosed areas** for the inside of letters; **Use it** saves it as a PNG so it stays transparent, **Use the original** goes back. With the controls detached the question shows in the controls window. Phone uploads don't ask twice. One shared implementation (`shared/remote/logo_background.cpp`) on Mac, Windows and Linux, matching the phone remote.
+- 🐧 The Linux app adds image files passed on its command line as logos.
+
 ## 1.6.7
 - 🎙 **Mac recording off the real-time audio thread.** The audio callback only copies samples into a fixed buffer; a separate queue writes them to the video, so recording can't cause audio dropouts.
 - 🐧 **Linux audio.** "What this computer is playing" (and the default microphone) follow a change of output or input within about 2 seconds. The device list loads in the background instead of freezing the window for up to 3 seconds.

@@ -119,11 +119,11 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.6.8: transparent backgrounds on the computer
+- ✂️ **Make a logo's background transparent** right after you add it: Dropocalypse spots a plain background, asks, and previews the result on the visuals before you keep it. Same as the phone remote, on Mac, Windows and Linux.
+
 ### 1.6.7: reliability fixes
 - 🛠 **Steadier recording and audio**: Mac recording no longer runs on the real-time audio thread, Linux Stop can't hang and Linux follows your speakers or HDMI when you switch, Windows audio reconnects after capture errors, and updates only download from GitHub.
-
-### 1.6.6: logos from your phone
-- 📱 **Phone remote: logos and more.** **Add logo** opens your phone's photos or camera; plain backgrounds can be made transparent in one tap (with a preview). Add and edit text, reorder, replace and remove items, and use **Logo look**, **Audio** and **Look** from the phone.
 
 **[See every update in the Changelog →](../../wiki/Changelog)**
 
@@ -261,7 +261,7 @@ The **Logo menu** in the toolbar lists your items:
 | Item | What it does |
 |---|---|
 | **1. band.png**, **2. "DJ NIGHT"** … | Each item, with **Replace…** (images), the **‹ ›** keys to move it (up / down in Portrait) and **Remove** |
-| **Add Logo… / Add image… (L)** | Adds an image. PNGs with a transparent background look best. Empty transparent edges are trimmed automatically so each logo bounces around its visible shape. |
+| **Add Logo… / Add image… (L)** | Adds an image. PNGs with a transparent background look best. Empty transparent edges are trimmed automatically so each logo bounces around its visible shape. If the picture has a solid background, Dropocalypse offers to make it transparent and shows the result on the visuals first. |
 | **Add Text** | Adds a text item. Type the words right in the list. |
 | **Remove all** | Removes every item (Mac: **File → Remove All Logos**) and goes back to the "YOUR LOGO" placeholder |
 | **Show Logos (G)** | Hides or shows them all without removing them, so you get visuals only |
@@ -516,7 +516,7 @@ The first time, macOS asks to let Dropocalypse find devices on your local networ
 | **I can't find my recording** | It's in your **Movies** (Mac) or **Videos** (Windows and Linux) folder unless you chose another one under **Record ▾**. Click the **Show** button in the message after you stop. |
 | **Recording has black bars** | The video is 16:9. Go full screen on a 16:9 display, or make the window 16:9, to fill the frame. |
 | **My logo looks blurry** | Use a larger image; around 1000 px on the long side is ideal |
-| **My logo has a white box around it** | The image has a solid background. Export it as a PNG with a transparent background. |
+| **My logo has a white box around it** | The image has a solid background. Add it again (or use **Replace…**) and answer **Yes** when Dropocalypse offers to make the background transparent, or export it as a PNG with a transparent background. |
 | **The MilkDrop styles are missing** | The style list says the MilkDrop engine isn't available. Download the full app again from the [latest release](../../releases/latest): the engine ships beside the app (in the app bundle on Mac, next to the `.exe` on Windows, next to the program on Linux). Copying only the `.exe` or program file leaves it behind. |
 | **My own MilkDrop presets don't show up** | Check the folder actually holds `.milk` files, then click **Rescan**. Presets that use pictures need their collection's `Textures` folder next to the presets folder. A few very old presets don't work in projectM and show a plain picture. |
 | **The logo layers sliders do nothing** | Your logo is one connected shape (for example a badge with a solid background), so there is nothing to split. Try a PNG with a transparent background and separate letters, or a text item. |
