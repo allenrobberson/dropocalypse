@@ -406,7 +406,7 @@
               "id": "logo.size",
               "label": "Size",
               "min": 0.08,
-              "max": 0.8
+              "max": 2.4
             },
             {
               "type": "slider",

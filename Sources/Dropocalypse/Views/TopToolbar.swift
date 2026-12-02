@@ -663,7 +663,7 @@ struct TopToolbar: View {
                 Divider()
             }
             Well {
-                slider("Size", $settings.logoSize, 0.08...0.8)
+                slider("Size", $settings.logoSize, 0.08...2.4)
                 slider("Glow", $settings.glow, 0...1.5)
                 slider("Color tint", $settings.logoTint, 0...1)
             }

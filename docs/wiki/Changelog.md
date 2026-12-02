@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.6.9
+- 🔍 **Bigger logos.** The logo **Size** slider goes from 0.08 to 2.4 (was 0.8), about 3 times the old maximum. The longer side of the logo is fitted to the size, so wide and text-style logos gain the most; every item is still fitted inside its slot (the edges of the screen, or its share of the row with several logos). Same range in the phone remote. Mac, Windows and Linux.
+
 ## 1.6.8
 - ✂️ **Transparent backgrounds on the computer.** Adding a picture with a solid background (Add image, drag and drop, or Replace) now asks **Make the background transparent?** **Yes** previews the result live on the visuals, with **Also clear enclosed areas** for the inside of letters; **Use it** saves it as a PNG so it stays transparent, **Use the original** goes back. With the controls detached the question shows in the controls window. Phone uploads don't ask twice. One shared implementation (`shared/remote/logo_background.cpp`) on Mac, Windows and Linux, matching the phone remote.
 - 🐧 The Linux app adds image files passed on its command line as logos.

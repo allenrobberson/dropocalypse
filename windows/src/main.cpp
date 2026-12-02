@@ -163,7 +163,7 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
     if (kv.count("milkFolder")) s.milkFolder = widen(kv["milkFolder"]);
     num("cycleSeconds", r.cycleSeconds, 5, 360);
     flag("showLogo", r.showLogo);
-    num("logoSize", r.logoSize, 0.08f, 0.8f);
+    num("logoSize", r.logoSize, 0.08f, 2.4f);
     num("pulse", r.pulse, 0, 1.5f);
     num("squash", r.squash, 0, 1.5f);
     num("bounce", r.bounce, 0, 1.5f);
@@ -1800,7 +1800,7 @@ static void remoteSet(const std::string& id, const FlatJson& m) {
         {"motion.wobble", &r.wobble, 0, 1.5f},     {"layers.wave", &r.layers.wave, 0, 100},
         {"layers.explode", &r.layers.explode, 0, 100}, {"layers.bands", &r.layers.bands, 0, 100},
         {"layers.scatter", &r.layers.scatter, 0, 100},
-        {"logo.size", &r.logoSize, 0.08f, 0.8f},   {"logo.glow", &r.glow, 0, 1.5f},
+        {"logo.size", &r.logoSize, 0.08f, 2.4f},   {"logo.glow", &r.glow, 0, 1.5f},
         {"logo.tint", &r.logoTint, 0, 1},          {"audio.sensitivity", &g.settings.sensitivity, 0.2f, 4},
         {"audio.beatThreshold", &g.settings.beatThreshold, 1.1f, 2.2f},
         {"look.beatFlash", &r.beatFlash, 0, 1},    {"look.brightness", &r.brightness, 0.4f, 1.6f},
@@ -2216,7 +2216,7 @@ static void motionPanelBody(RenderSettings& r) {
 
 static void logoPanelBody(RenderSettings& r) {
     ui3d::beginWell();
-    slider("Size", &r.logoSize, 0.08f, 0.8f);
+    slider("Size", &r.logoSize, 0.08f, 2.4f);
     slider("Glow", &r.glow, 0, 1.5f);
     slider("Color tint", &r.logoTint, 0, 1);
     ui3d::endWell();

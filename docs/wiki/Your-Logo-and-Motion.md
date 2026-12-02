@@ -69,7 +69,7 @@ These sit under the list of items in the **Logo** menu, and in the detached cont
 
 | Control | Default | What it does |
 |---|---|---|
-| **Size** | 0.32 | How big the logo is, as a fraction of the screen height (0.08 to 0.8). The longer side of the logo is fitted to this size. |
+| **Size** | 0.32 | How big the logo is, as a fraction of the screen height (0.08 to 2.4). The longer side of the logo is fitted to this size, so wide logos can go up to about 3 times bigger than before; any logo stops growing at the edges of the screen. |
 | **Glow** | 0.60 | A soft, colored halo behind the logo that flares brighter with the bass. 0 turns it off. |
 | **Color tint** | 0.00 | Blends the logo toward the current style's color. 0 keeps your logo's original colors; 1 recolors it completely. |
 | **Logo trails** | Off | Feeds a faint copy of the logo into the visuals every frame, so it leaves echoes that swirl, zoom and fade with the effect |

@@ -3,6 +3,9 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.6.9", [
+            "**Bigger logos.** The logo **Size** slider now goes up to 3 times further than before. Wide logos and text-style logos can now fill much more of the screen; every logo still stops at the edges of the screen. Works from the phone remote too.",
+        ]),
         ("1.6.8", [
             "**Transparent backgrounds on the computer too.** When you add a picture with a plain background (with Add image, drag and drop or Replace), Dropocalypse asks whether to make the background transparent. Say **Yes** to see it on the visuals, then **Use it** or keep the original. You can also clear the inside of letters like O and A.",
         ]),

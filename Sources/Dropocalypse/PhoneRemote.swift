@@ -251,7 +251,7 @@ final class PhoneRemote: ObservableObject {
         case "layers.bands": settings.layerBands = clamp(0, 100)
         case "layers.scatter": settings.layerScatter = clamp(0, 100)
         case "logo.show": settings.showLogo = on
-        case "logo.size": settings.logoSize = clamp(0.08, 0.8)
+        case "logo.size": settings.logoSize = clamp(0.08, 2.4)
         case "logo.glow": settings.glow = clamp(0, 1.5)
         case "logo.tint": settings.logoTint = clamp(0, 1)
         case "logo.trails": settings.logoTrails = on

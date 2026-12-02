@@ -625,7 +625,7 @@ def build():
 
     s.append(sub("Logo size, glow and trails (under the items in the Logo menu)"))
     s.append(table(["Control", "Default", "What it does"], [
-        ["<b>Size</b>", "0.32", "How big the logo is, as a fraction of the screen height"],
+        ["<b>Size</b>", "0.32", "How big the logo is (0.08 to 2.4). The logo's longer side is fitted to this size, and it stops at the edges of the screen"],
         ["<b>Glow</b>", "0.60", "A soft, colored halo that flares with the bass. 0 turns it off."],
         ["<b>Color tint</b>", "0.00", "Blends the logo toward the style's color. 0 keeps your original colors."],
         ["<b>Logo trails</b>", "Off", "Leaves echoes of the logo that swirl and fade with the visuals"],
