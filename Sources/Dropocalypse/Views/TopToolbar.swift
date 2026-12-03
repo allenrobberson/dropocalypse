@@ -230,8 +230,10 @@ struct TopToolbar: View {
     /// Corner logos: per corner, a switch, its picture and its own Size.
     private var cornersEditor: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Corner logos").font(.caption.bold())
-            Text("Still pictures (a venue, sponsors) that stay put in the corners.")
+            Toggle("Corner logos (venue, sponsors)", isOn: $model.cornersEnabled)
+                .help("Still pictures that stay put in the corners. Turn on to show them and their settings.")
+            if model.cornersEnabled {
+            Text("Still pictures that stay put in the corners. Pick the corners you want:")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(0..<OverlayLayout.cornerCount, id: \.self) { c in
@@ -269,6 +271,7 @@ struct TopToolbar: View {
                             .help("Make a plain-colored background transparent. You see it before you keep it.")
                     }
                 }
+            }
             }
         }
     }

@@ -4,7 +4,7 @@ enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
         ("1.8.0", [
-            "**Corner logos.** Put a still logo in any corner: your venue, a sponsor, a watermark. Each corner has its own switch, its own picture and its own **Size**, so you can use one corner, two or all four. They don't move with the music, and the gap to the edges stays the same at every size. **Remove background…** makes a plain background transparent. Find them at the bottom of the **Logo** menu.",
+            "**Corner logos.** Put a still logo in any corner: your venue, a sponsor, a watermark. Each corner has its own switch, its own picture and its own **Size**, so you can use one corner, two or all four. They don't move with the music, and the gap to the edges stays the same at every size. **Remove background…** makes a plain background transparent. Check **Corner logos** at the bottom of the **Logo** menu to show them and their settings.",
         ]),
         ("1.7.0", [
             "**A size for every logo.** Each logo and text item now has its own **Size** slider, right under it in the Logo menu. Make the headliner big and the sponsors small. A bigger one also gets more room next to the others. **Size (all)** still makes them all bigger or smaller together. Works from the phone remote too.",

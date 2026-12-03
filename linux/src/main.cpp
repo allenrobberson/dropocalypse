@@ -137,6 +137,7 @@ static void openWithDesktop(const std::string& target) { launchDetached({"xdg-op
 struct AppSettings {
     RenderSettings r;
     CornerLogoInfo corners[kCornerCount];   // venue / sponsor logos in the corners
+    bool cornersEnabled = false;            // the "Corner logos" checkbox: shows them and their settings
     std::string audioSource = "loop:"; // default: what the PC is playing
     float sensitivity = 1.0f;
     float beatThreshold = 1.35f;
@@ -202,6 +203,7 @@ static std::string serialize(const AppSettings& s) {
     out += "phoneAddress=" + s.phoneAddress + "\n";
     out += serializeItems(s.items);
     out += serializeCorners(s.corners);
+    out += std::string("cornersEnabled=") + (s.cornersEnabled ? "1" : "0") + "\n";
     return out;
 }
 
@@ -288,6 +290,7 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
         v = it->second;
         return true;
     }, s.corners);
+    if (kv.count("cornersEnabled")) s.cornersEnabled = kv["cornersEnabled"] == "1";
     return true;
 }
 
@@ -2289,8 +2292,12 @@ static void motionPanelBody(RenderSettings& r) {
 
 /// Corner logos: one row per corner with its switch, picture and its own Size.
 static void cornersEditor(float width) {
-    ImGui::SeparatorText("Corner logos");
-    ImGui::TextDisabled("Still pictures (a venue, sponsors) that stay put in the corners.");
+    ImGui::Spacing();
+    ui3d::toggle("Corner logos (venue, sponsors)##cornersOn", &g.settings.cornersEnabled);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Still pictures that stay put in the corners. Turn on to show them and their settings.");
+    if (!g.settings.cornersEnabled) return;
+    ImGui::TextDisabled("Still pictures that stay put in the corners. Pick the corners you want:");
     const ImGuiStyle& st = ImGui::GetStyle();
     for (int c = 0; c < kCornerCount; ++c) {
         CornerLogoInfo& ci = g.settings.corners[c];
@@ -3330,7 +3337,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < kMaxOverlayItems; ++k)
             g.settings.r.itemScale[k] = k < (int)g.settings.items.size() ? clampItemScale(g.settings.items[k].scale) : 1.0f;
         for (int c = 0; c < kCornerCount; ++c) {
-            g.settings.r.cornerOn[c] = g.settings.corners[c].on && g.cornerImages[c].width > 0;
+            g.settings.r.cornerOn[c] = g.settings.cornersEnabled && g.settings.corners[c].on &&
+                                       g.cornerImages[c].width > 0;
             g.settings.r.cornerSize[c] = clampCornerSize(g.settings.corners[c].size);
         }
         if (g.milkRescan) refreshMilkdrop();

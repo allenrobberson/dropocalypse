@@ -424,7 +424,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < kMaxOverlayItems; ++k)
             g.settings.r.itemScale[k] = k < (int)g.settings.items.size() ? clampItemScale(g.settings.items[k].scale) : 1.0f;
         for (int c = 0; c < kCornerCount; ++c) {
-            g.settings.r.cornerOn[c] = g.settings.corners[c].on && g.cornerImages[c].width > 0;
+            g.settings.r.cornerOn[c] = g.settings.cornersEnabled && g.settings.corners[c].on &&
+                                       g.cornerImages[c].width > 0;
             g.settings.r.cornerSize[c] = clampCornerSize(g.settings.corners[c].size);
         }
         if (g.milkRescan) refreshMilkdrop();

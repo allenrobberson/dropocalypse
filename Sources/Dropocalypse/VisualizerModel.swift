@@ -639,6 +639,13 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
     /// Top left, top right, bottom left, bottom right.
     @Published private(set) var corners: [CornerLogo] = VisualizerModel.loadCorners()
+    /// The "Corner logos" checkbox: shows the corner logos and their settings.
+    @Published var cornersEnabled: Bool = UserDefaults.standard.bool(forKey: "cornersEnabled") {
+        didSet {
+            UserDefaults.standard.set(cornersEnabled, forKey: "cornersEnabled")
+            pushCorners()
+        }
+    }
     private var cornerImages: [NSImage?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
     private var cornerKeyOverride: [String?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
 
@@ -678,7 +685,7 @@ final class VisualizerModel: NSObject, ObservableObject {
         for c in 0..<OverlayLayout.cornerCount {
             let image = cornerImage(c)
             renderer.setCorner(c, image: image, key: corners[c].file + (cornerKeyOverride[c] ?? ""))
-            renderer.cornerOn[c] = corners[c].on && image != nil
+            renderer.cornerOn[c] = cornersEnabled && corners[c].on && image != nil
             renderer.cornerSizes[c] = OverlayLayout.clampCornerSize(Float(corners[c].size))
         }
     }

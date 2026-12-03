@@ -635,6 +635,7 @@ def build():
 
     s.append(sub("Corner logos (venue and sponsors, at the bottom of the Logo menu)"))
     s.append(table(["Control", "Default", "What it does"], [
+        ["<b>Corner logos</b>", "Off", "Check it to show the corner logos and their settings below; uncheck to hide both (your pictures are kept)"],
         ["<b>Top left</b> … <b>Bottom right</b>", "Off", "A switch for each corner. Use one, two or all four. Each corner has its own picture (<b>Choose…</b> / <b>Replace…</b>)"],
         ["<b>Size</b>", "14%", "That corner logo's longer side, as a share of the screen's height (4% to 60%). The gap to the screen's edges stays the same at every size"],
         ["<b>Remove background…</b>", "", "Makes a plain-colored background transparent; you see it on the visuals before you keep it"],
