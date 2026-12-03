@@ -185,7 +185,7 @@ final class PhoneRemote: ObservableObject {
             ("layers.bands", settings.layerBands), ("layers.scatter", settings.layerScatter),
             ("items.list", model.items.map { item -> [String: Any] in
                 ["kind": item.isText ? "text" : "image", "name": item.name, "text": item.text,
-                 "font": item.font, "color": item.color]
+                 "font": item.font, "color": item.color, "scale": item.scale]
             }),
             ("logo.show", settings.showLogo), ("logo.size", settings.logoSize), ("logo.glow", settings.glow),
             ("logo.tint", settings.logoTint), ("logo.trails", settings.logoTrails),
@@ -294,6 +294,7 @@ final class PhoneRemote: ObservableObject {
             case "items.remove": model.removeItem(item.id)
             case "items.move": model.moveItem(item.id, by: ((msg["v"] as? NSNumber)?.intValue ?? 1) < 0 ? -1 : 1)
             case "items.replace": replaceSlot = i
+            case "items.setSize": model.setScale(item.id, (msg["v"] as? NSNumber)?.doubleValue ?? 1)
             case "items.setText": if item.isText, let text = msg["v"] as? String { model.setText(item.id, text) }
             case "items.setFont":
                 if item.isText { model.setFont(item.id, min(max(0, (msg["v"] as? NSNumber)?.intValue ?? 0), OverlayLayout.textFontNames.count - 1)) }

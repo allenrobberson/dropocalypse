@@ -68,6 +68,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// Logos and text items, left to right (top to bottom in portrait). Never empty: with no
     /// items it holds the "YOUR LOGO" placeholder.
     private var itemTextures: [MTLTexture] = []
+    /// Each item's own Size (a multiplier on the Logo panel's Size), parallel to itemTextures.
+    var itemScales: [Float] = []
     /// Textures by item key, so editing one text item doesn't reload every image.
     private var textureCache: [String: MTLTexture] = [:]
     private var placeholderTexture: MTLTexture?
@@ -438,10 +440,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         var items: [LogoUniforms] = []
         var firstRadius: Float = 0
         let layerAmounts = settings.layerAmounts
+        let scales = itemScales
+        let weights: [Float] = textures.indices.map { $0 < scales.count ? scales[$0] : 1 }
         for (i, tex) in textures.enumerated() {
-            let slot = OverlayLayout.slot(index: i, count: textures.count, aspect: aspect)
+            let slot = OverlayLayout.slot(index: i, count: textures.count, aspect: aspect, weights: weights)
             let ext = OverlayLayout.extent(imageAspect: Float(tex.width) / Float(max(tex.height, 1)),
-                                           size: Float(settings.logoSize), slot: slot)
+                                           size: Float(settings.logoSize) * OverlayLayout.clampItemScale(weights[i]),
+                                           slot: slot)
             let pose = motions[i].update(dt: dt, audio: audio, amounts: amounts,
                                          variant: OverlayLayout.motionVariant(i))
             var lu = LogoUniforms()

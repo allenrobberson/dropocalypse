@@ -419,7 +419,9 @@ int main(int argc, char** argv) {
         pollSources();  // a device list that finished loading
         remoteTick();   // the phone remote
 
-        // Visualizer.
+        // Visualizer. Each item's own Size goes along with the settings.
+        for (int k = 0; k < kMaxOverlayItems; ++k)
+            g.settings.r.itemScale[k] = k < (int)g.settings.items.size() ? clampItemScale(g.settings.items[k].scale) : 1.0f;
         if (g.milkRescan) refreshMilkdrop();
         g.renderer.render(0, g.width, g.height, g.audio.analysis, g.audio.sampleRate.load(), g.settings.r);
         if (g.recorder.isRecording()) {   // before the toolbar is drawn on top

@@ -310,6 +310,28 @@ static void testOverlayLayout() {
     CHECK(near(e4.halfW / e4.halfH, 4.0f));                          // keeps its shape
     ItemExtent tall = itemExtent(0.5f, 0.8f, itemSlot(0, 3, p));
     CHECK(tall.halfH <= itemSlot(0, 3, p).maxHalfH + 1e-5f && near(tall.halfW / tall.halfH, 0.5f));
+
+    // Each item's own Size: equal weights match the plain layout; a bigger one gets a wider cell,
+    // and the cells still tile the row (and column) without overlapping.
+    const float even[4] = {1, 1, 1, 1};
+    for (int k = 0; k < 4; ++k) {
+        CHECK(near(itemSlot(k, 4, a, even).cx, itemSlot(k, 4, a).cx));
+        CHECK(near(itemSlot(k, 4, a, even).maxHalfW, itemSlot(k, 4, a).maxHalfW));
+    }
+    const float w2[2] = {3, 1};
+    ItemSlot big = itemSlot(0, 2, a, w2), small = itemSlot(1, 2, a, w2);
+    CHECK(near(big.maxHalfW, 3 * small.maxHalfW));
+    CHECK(big.cx + big.maxHalfW <= small.cx - small.maxHalfW + 1e-4f);
+    CHECK(near(big.cx - big.maxHalfW / 0.86f, -2 * a * 0.86f * 0.5f));            // starts at the margin
+    CHECK(near(small.cx + small.maxHalfW / 0.86f, 2 * a * 0.86f * 0.5f));         // ends at the margin
+    ItemSlot top = itemSlot(0, 2, p, w2), bottom = itemSlot(1, 2, p, w2);
+    CHECK(near(top.maxHalfH, 3 * bottom.maxHalfH) && top.cy > bottom.cy);
+    CHECK(top.cy - top.maxHalfH >= bottom.cy + bottom.maxHalfH - 1e-4f);
+    // Scales are clamped; junk falls back to 1.
+    CHECK(near(clampItemScale(10), kItemScaleMax) && near(clampItemScale(0), kItemScaleMin));
+    CHECK(near(clampItemScale(std::nanf("")), 1));
+    const float junk[2] = {std::nanf(""), 1};
+    CHECK(near(itemSlot(0, 2, a, junk).cx, itemSlot(0, 2, a).cx));
 }
 
 static void testOverlayMotionAndText() {
@@ -351,6 +373,7 @@ static void testOverlaySettings() {
     items[1].text = "Friday = Bass\nNight";
     items[1].font = 2;
     items[1].color = 3;
+    items[1].scale = 2.5f;
     const std::string text = serializeItems(items);
     std::map<std::string, std::string> kv;
     size_t i = 0;
@@ -372,6 +395,7 @@ static void testOverlaySettings() {
     CHECK(!back[0].isText && back[0].file == items[0].file && back[0].name == "band.png");
     CHECK(back[1].isText && back[1].text == "Friday = Bass Night" && back[1].font == 2 && back[1].color == 3);
     CHECK(back[1].name == back[1].text);
+    CHECK(near(back[0].scale, 1) && near(back[1].scale, 2.5f));   // each item's own Size
 
     // Older settings: a single logo becomes item 0. No logo means no items.
     std::map<std::string, std::string> old = {{"logoFile", "/home/a/.config/dropocalypse/logo.png"},

@@ -271,6 +271,11 @@ struct TopToolbar: View {
                 }
                 .padding(.leading, 18)
             }
+            Fader("Size", value: Binding(get: { item.scale }, set: { model.setScale(item.id, $0) }),
+                  range: Double(OverlayLayout.itemScaleRange.lowerBound)...Double(OverlayLayout.itemScaleRange.upperBound),
+                  format: { String(format: "%.0f%%", $0 * 100) })
+                .padding(.leading, 18)
+                .help("This one's own size. 100% matches Size (all); a bigger one also gets more room next to the others.")
         }
     }
 
@@ -663,7 +668,7 @@ struct TopToolbar: View {
                 Divider()
             }
             Well {
-                slider("Size", $settings.logoSize, 0.08...2.4)
+                slider("Size (all)", $settings.logoSize, 0.08...2.4)
                 slider("Glow", $settings.glow, 0...1.5)
                 slider("Color tint", $settings.logoTint, 0...1)
             }

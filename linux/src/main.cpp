@@ -1586,6 +1586,15 @@ static void itemsEditor(float width) {
                 ImGui::PopStyleVar();
             }
         }
+        // This item's own size, under its row.
+        ImGui::Indent(indent);
+        float pct = clampItemScale(it.scale) * 100.0f;
+        if (slider("Size##item", &pct, kItemScaleMin * 100.0f, kItemScaleMax * 100.0f, "%.0f%%"))
+            it.scale = clampItemScale(pct / 100.0f);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("This one's own size. 100%% matches Size (all); a bigger one also gets more room "
+                              "next to the others.");
+        ImGui::Unindent(indent);
         if (i + 1 < n) ImGui::Spacing();
         ImGui::PopID();
     }
@@ -1677,7 +1686,8 @@ static void remoteValues(std::vector<std::pair<std::string, std::string>>& out) 
         const OverlayItemInfo& it = g.settings.items[i];
         items += std::string(i ? "," : "") + "{\"kind\":" + (it.isText ? "\"text\"" : "\"image\"") +
                  ",\"name\":" + jsonQuote(it.name) + ",\"text\":" + jsonQuote(it.text) +
-                 ",\"font\":" + std::to_string(it.font) + ",\"color\":" + std::to_string(it.color) + "}";
+                 ",\"font\":" + std::to_string(it.font) + ",\"color\":" + std::to_string(it.color) +
+                 ",\"scale\":" + std::to_string(clampItemScale(it.scale)) + "}";
     }
     out.emplace_back("items.list", items + "]");
     flag("logo.show", r.showLogo);
@@ -1779,6 +1789,7 @@ static void remoteAct(const std::string& id, const FlatJson& m) {
         else if (id == "items.remove") removeItem(i);
         else if (id == "items.move") moveItem(i, m.n("v") < 0 ? -1 : 1);
         else if (id == "items.replace") gRemote.replaceSlot = i;
+        else if (id == "items.setSize") g.settings.items[i].scale = clampItemScale((float)m.n("v", 1));
         else if (g.settings.items[i].isText) {
             OverlayItemInfo& it = g.settings.items[i];
             if (id == "items.setText") { it.text = cleanItemText(m.s("v")); refreshTextItem(i); }
@@ -2140,7 +2151,7 @@ static void motionPanelBody(RenderSettings& r) {
 
 static void logoPanelBody(RenderSettings& r) {
     ui3d::beginWell();
-    slider("Size", &r.logoSize, 0.08f, 2.4f);
+    slider("Size (all)", &r.logoSize, 0.08f, 2.4f);
     slider("Glow", &r.glow, 0, 1.5f);
     slider("Color tint", &r.logoTint, 0, 1);
     ui3d::endWell();
@@ -3123,7 +3134,9 @@ int main(int argc, char** argv) {
         pollSources();  // a device list that finished loading
         remoteTick();   // the phone remote
 
-        // Visualizer.
+        // Visualizer. Each item's own Size goes along with the settings.
+        for (int k = 0; k < kMaxOverlayItems; ++k)
+            g.settings.r.itemScale[k] = k < (int)g.settings.items.size() ? clampItemScale(g.settings.items[k].scale) : 1.0f;
         if (g.milkRescan) refreshMilkdrop();
         g.renderer.render(0, g.width, g.height, g.audio.analysis, g.audio.sampleRate.load(), g.settings.r);
         if (g.recorder.isRecording()) {   // before the toolbar is drawn on top

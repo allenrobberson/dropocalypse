@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -438,7 +439,16 @@ struct ItemSlot {
     float cx = 0, cy = 0, maxHalfW = 1, maxHalfH = 1;
 };
 
-inline ItemSlot itemSlot(int index, int count, float aspect) {
+/// Per-item size (each item's own Size slider): a multiplier on the Logo panel's Size.
+constexpr float kItemScaleMin = 0.25f, kItemScaleMax = 3.0f;
+inline float clampItemScale(float s) {
+    if (!(s == s) || s > 1e6f || s < -1e6f) return 1.0f;
+    return s < kItemScaleMin ? kItemScaleMin : (s > kItemScaleMax ? kItemScaleMax : s);
+}
+
+/// `weights` (optional, one per item: each item's own Size) sets each item's share of the row
+/// or column, so a bigger item gets more room. Equal or missing weights give equal cells.
+inline ItemSlot itemSlot(int index, int count, float aspect, const float* weights = nullptr) {
     if (count < 1) count = 1;
     if (count > kMaxOverlayItems) count = kMaxOverlayItems;
     if (index < 0) index = 0;
@@ -450,20 +460,27 @@ inline ItemSlot itemSlot(int index, int count, float aspect) {
         s.maxHalfH = 0.95f;
         return s;
     }
+    float total = 0, before = 0, mine = 1;
+    for (int k = 0; k < count; ++k) {
+        const float w = weights ? clampItemScale(weights[k]) : 1.0f;
+        if (k < index) before += w;
+        if (k == index) mine = w;
+        total += w;
+    }
     const float spanFrac = 0.86f;   // leave a margin at the edges of the frame
     const float gapFrac = 0.86f;    // and between neighbors
     if (aspect >= 1.0f) {
         const float span = 2.0f * aspect * spanFrac;
-        const float cell = span / (float)count;
-        s.cx = -span * 0.5f + cell * ((float)index + 0.5f);
+        const float cell = span * mine / total;
+        s.cx = -span * 0.5f + span * before / total + cell * 0.5f;
         s.cy = 0.0f;
         s.maxHalfW = cell * 0.5f * gapFrac;
         s.maxHalfH = 0.9f;
     } else {
         const float span = 2.0f * spanFrac;
-        const float cell = span / (float)count;
+        const float cell = span * mine / total;
         s.cx = 0.0f;
-        s.cy = span * 0.5f - cell * ((float)index + 0.5f);
+        s.cy = span * 0.5f - span * before / total - cell * 0.5f;
         s.maxHalfW = aspect * 0.92f;
         s.maxHalfH = cell * 0.5f * gapFrac;
     }
@@ -583,6 +600,7 @@ struct OverlayItemInfo {
     std::string text;   // text items only
     int font = 0;
     int color = 0;
+    float scale = 1.0f; // this item's own Size: a multiplier on the Logo panel's Size
 };
 
 /// Text is stored on one settings line, so line breaks become spaces and it is trimmed and
@@ -620,6 +638,9 @@ inline std::string serializeItems(const std::vector<OverlayItemInfo>& items) {
             out += p + "file=" + it.file + "\n";
             out += p + "name=" + it.name + "\n";
         }
+        char sc[32];
+        std::snprintf(sc, sizeof(sc), "%.4f", clampItemScale(it.scale));
+        out += p + "scale=" + sc + "\n";
     }
     return out;
 }
@@ -655,6 +676,8 @@ inline std::vector<OverlayItemInfo> parseItems(Get get) {
                 get(p + "name", it.name);
                 if (it.file.empty()) continue;
             }
+            std::string sc;
+            if (get(p + "scale", sc)) it.scale = clampItemScale((float)std::atof(sc.c_str()));
             items.push_back(it);
         }
         return items;

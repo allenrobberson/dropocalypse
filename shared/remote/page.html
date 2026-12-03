@@ -481,6 +481,9 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
     const imgHint = el("div", "hint", it.addImage.hint);
     w.append(empty, list, adds, hint, imgHint);
     const typing = {};   // item index -> time until which incoming text is ignored
+    const sizing = {};   // item index -> time until which incoming sizes are ignored
+    const itemScale = item => (typeof item.scale === "number" ? item.scale : 1);
+    const pct = v => Math.round(v * 100) + "%";
     const draw = () => {
       const items = state[it.id] || [];
       const portrait = !!state[it.portrait];
@@ -489,12 +492,20 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
       addImg.disabled = addTxt.disabled = full;
       hint.textContent = full ? it.hintFull : it.hintRoom;
       // Keep the text box being typed in (and its keyboard) instead of rebuilding it.
+      // Same for a Size slider being dragged.
       const active = document.activeElement;
-      if (active && active.classList.contains("text") && list.contains(active) && list.children.length === items.length) {
+      const editing = (active && active.classList.contains("text") && list.contains(active)) ||
+        Object.keys(sizing).some(k => sizing[k] > Date.now());
+      if (editing && list.children.length === items.length) {
         items.forEach((item, i) => {
           const row = list.children[i];
           const input = row.querySelector("input.text");
           if (input && input !== active && !(typing[i] > Date.now())) input.value = item.text;
+          const size = row.querySelector("input.isize");
+          if (size && !(sizing[i] > Date.now())) {
+            size.value = itemScale(item);
+            row.querySelector(".ival").textContent = pct(itemScale(item));
+          }
         });
         return;
       }
@@ -545,6 +556,23 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
             st.appendChild(b);
           });
           row.appendChild(st);
+        }
+        if (it.setSize) {   // this item's own size
+          const f = el("div", "fader");
+          const top = el("div", "top");
+          const val = el("span", "val ival", pct(itemScale(item)));
+          top.append(el("span", "", it.sizeLabel), val);
+          const r = el("input", "isize");
+          r.type = "range";
+          r.min = it.sizeMin; r.max = it.sizeMax; r.step = 0.01;
+          r.value = itemScale(item);
+          r.addEventListener("input", () => {
+            sizing[i] = Date.now() + 800;
+            val.textContent = pct(+r.value);
+            act(it.setSize, {i: i, v: +r.value});
+          });
+          f.append(top, r);
+          row.appendChild(f);
         }
         list.appendChild(row);
       });

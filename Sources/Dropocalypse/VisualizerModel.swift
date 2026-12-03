@@ -549,6 +549,24 @@ final class VisualizerModel: NSObject, ObservableObject {
             return Renderer.ItemSource.image(key: self.imageKeyOverride[item.id] ?? item.file, picture)
         }
         renderer?.setItems(sources)
+        pushScales()
+        saveItems()
+    }
+
+    /// Each shown item's own Size, in the same order as the renderer's items.
+    private func pushScales() {
+        renderer?.itemScales = items.compactMap { item -> Float? in
+            item.isText || image(for: item) != nil ? OverlayLayout.clampItemScale(Float(item.scale)) : nil
+        }
+    }
+
+    /// An item's own Size slider (and the phone remote's).
+    func setScale(_ id: UUID, _ scale: Double) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        let clamped = Double(OverlayLayout.clampItemScale(Float(scale)))
+        guard items[i].scale != clamped else { return }
+        items[i].scale = clamped
+        pushScales()
         saveItems()
     }
 

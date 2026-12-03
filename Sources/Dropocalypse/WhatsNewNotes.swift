@@ -3,6 +3,9 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.7.0", [
+            "**A size for every logo.** Each logo and text item now has its own **Size** slider, right under it in the Logo menu. Make the headliner big and the sponsors small. A bigger one also gets more room next to the others. **Size (all)** still makes them all bigger or smaller together. Works from the phone remote too.",
+        ]),
         ("1.6.9", [
             "**Bigger logos.** The logo **Size** slider now goes up to 3 times further than before. Wide logos and text-style logos can now fill much more of the screen; every logo still stops at the edges of the screen. Works from the phone remote too.",
         ]),

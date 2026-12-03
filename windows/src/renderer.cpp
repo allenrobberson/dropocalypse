@@ -1928,8 +1928,8 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     LogoCB lus[kMaxOverlayItems]{};
     float firstRadius = 0;
     for (int i = 0; i < items; ++i) {
-        ItemSlot slot = itemSlot(i, items, aspect);
-        ItemExtent ext = itemExtent(logoAspect_[i], st.logoSize, slot);
+        ItemSlot slot = itemSlot(i, items, aspect, st.itemScale);
+        ItemExtent ext = itemExtent(logoAspect_[i], st.logoSize * clampItemScale(st.itemScale[i]), slot);
         LogoPose pose = motion_[i].update(dt, audio, st, motionVariant(i));
         LogoCB& lu = lus[i];
         lu.hx = ext.halfW * pose.scaleX;

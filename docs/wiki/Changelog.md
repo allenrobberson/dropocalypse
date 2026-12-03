@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.7.0
+- 📏 **A Size slider for each logo and text item.** Under every item in the Logo menu (and the detached controls), from 25% to 300%. It multiplies the Logo panel's Size, now labelled **Size (all)**. The row (or column, in Portrait) is shared out by these sizes, so a bigger item also gets a wider slot instead of being squeezed by its neighbors; equal sizes give the same layout as before. Saved with each item. The phone remote shows the same slider under each item. Mac, Windows and Linux.
+
 ## 1.6.9
 - 🔍 **Bigger logos.** The logo **Size** slider goes from 0.08 to 2.4 (was 0.8), about 3 times the old maximum. The longer side of the logo is fitted to the size, so wide and text-style logos gain the most; every item is still fitted inside its slot (the edges of the screen, or its share of the row with several logos). Same range in the phone remote. Mac, Windows and Linux.
 

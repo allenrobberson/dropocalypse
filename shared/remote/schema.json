@@ -71,6 +71,10 @@
           "setText": "items.setText",
           "setFont": "items.setFont",
           "setColor": "items.setColor",
+          "setSize": "items.setSize",
+          "sizeLabel": "Size",
+          "sizeMin": 0.25,
+          "sizeMax": 3,
           "textPlaceholder": "Type your text",
           "fonts": [
             "Bold",
@@ -404,7 +408,7 @@
             {
               "type": "slider",
               "id": "logo.size",
-              "label": "Size",
+              "label": "Size (all)",
               "min": 0.08,
               "max": 2.4
             },

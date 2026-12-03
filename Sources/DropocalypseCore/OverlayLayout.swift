@@ -24,21 +24,38 @@ public enum OverlayLayout {
     /// Where item `index` of `count` sits. maxHalfW/maxHalfH bound its half size so neighbors
     /// don't overlap at rest (the beat can still push them a little past it).
     public static func slot(index: Int, count: Int, aspect rawAspect: Float) -> Slot {
+        slot(index: index, count: count, aspect: rawAspect, weights: [])
+    }
+
+    /// Per-item size range (each item's own Size slider): a multiplier on the Logo panel's Size.
+    public static let itemScaleRange: ClosedRange<Float> = 0.25...3
+    public static func clampItemScale(_ s: Float) -> Float {
+        s.isFinite ? min(max(s, itemScaleRange.lowerBound), itemScaleRange.upperBound) : 1
+    }
+
+    /// Like `slot(index:count:aspect:)`, but each item's share of the row (or column) follows its
+    /// weight, its own Size, so a bigger item gets more room. Equal weights give equal cells.
+    public static func slot(index: Int, count: Int, aspect rawAspect: Float, weights: [Float]) -> Slot {
         let n = min(max(count, 1), maxItems)
         let i = min(max(index, 0), n - 1)
         let aspect: Float = rawAspect > 0.05 ? rawAspect : 1
         if n == 1 { return Slot(cx: 0, cy: 0, maxHalfW: aspect * 0.95, maxHalfH: 0.95) }
         let spanFrac: Float = 0.86
         let gapFrac: Float = 0.86
+        let w: [Float] = (0..<n).map { k in k < weights.count ? clampItemScale(weights[k]) : 1 }
+        let total = w.reduce(0, +)
+        let before = w[0..<i].reduce(0, +)
         if aspect >= 1 {
             let span = 2 * aspect * spanFrac
-            let cell = span / Float(n)
-            return Slot(cx: -span * 0.5 + cell * (Float(i) + 0.5), cy: 0,
+            let cell = span * w[i] / total
+            let start = -span * 0.5 + span * before / total
+            return Slot(cx: start + cell * 0.5, cy: 0,
                         maxHalfW: cell * 0.5 * gapFrac, maxHalfH: 0.9)
         }
         let span = 2 * spanFrac
-        let cell = span / Float(n)
-        return Slot(cx: 0, cy: span * 0.5 - cell * (Float(i) + 0.5),
+        let cell = span * w[i] / total
+        let start = span * 0.5 - span * before / total
+        return Slot(cx: 0, cy: start - cell * 0.5,
                     maxHalfW: aspect * 0.92, maxHalfH: cell * 0.5 * gapFrac)
     }
 

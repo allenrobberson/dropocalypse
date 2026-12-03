@@ -13,7 +13,7 @@ On a Mac, PNG, JPG, PDF and SVG work; on Windows, PNG, JPG, BMP, GIF and TIFF; o
 
 ## Logos and text
 
-Show **up to 4 logos and text items at once**. In landscape they sit side by side, left to right; in **Portrait** (Look menu) they stack top to bottom. Each one shrinks to fit its space, and **Size** in the Logo menu sets them all. They all react to the same beat, each with a small offset in timing and direction so they don't move like clones.
+Show **up to 4 logos and text items at once**. In landscape they sit side by side, left to right; in **Portrait** (Look menu) they stack top to bottom. Each one has its own **Size** slider right under it in the Logo menu (25% to 300%), so the headliner can be big and the sponsors small; a bigger one also gets more room next to the others. **Size (all)** makes them all bigger or smaller together. Each one still shrinks to fit its space. They all react to the same beat, each with a small offset in timing and direction so they don't move like clones.
 
 The **Logo menu** in the toolbar lists your items:
 
@@ -69,7 +69,7 @@ These sit under the list of items in the **Logo** menu, and in the detached cont
 
 | Control | Default | What it does |
 |---|---|---|
-| **Size** | 0.32 | How big the logo is, as a fraction of the screen height (0.08 to 2.4). The longer side of the logo is fitted to this size, so wide logos can go up to about 3 times bigger than before; any logo stops growing at the edges of the screen. |
+| **Size (all)** | 0.32 | How big every logo is, as a fraction of the screen height (0.08 to 2.4). The longer side of the logo is fitted to this size, so wide logos can go up to about 3 times bigger than before; any logo stops growing at the edges of the screen. Each item's own **Size** (under it in the item list) multiplies this. |
 | **Glow** | 0.60 | A soft, colored halo behind the logo that flares brighter with the bass. 0 turns it off. |
 | **Color tint** | 0.00 | Blends the logo toward the current style's color. 0 keeps your logo's original colors; 1 recolors it completely. |
 | **Logo trails** | Off | Feeds a faint copy of the logo into the visuals every frame, so it leaves echoes that swirl, zoom and fade with the effect |

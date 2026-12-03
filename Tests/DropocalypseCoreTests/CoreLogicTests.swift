@@ -227,7 +227,21 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(e4.halfW / e4.halfH, 4, accuracy: 1e-4)
     }
 
-    func testOverlayMotionVariantsAndText() {
+    func testOverlayWeightedSlots() {
+        let a: Float = 16.0 / 9.0
+        for k in 0..<4 {
+            XCTAssertEqual(OverlayLayout.slot(index: k, count: 4, aspect: a, weights: [1, 1, 1, 1]),
+                           OverlayLayout.slot(index: k, count: 4, aspect: a))
+        }
+        let big = OverlayLayout.slot(index: 0, count: 2, aspect: a, weights: [3, 1])
+        let small = OverlayLayout.slot(index: 1, count: 2, aspect: a, weights: [3, 1])
+        XCTAssertEqual(big.maxHalfW, 3 * small.maxHalfW, accuracy: 1e-4)
+        XCTAssertLessThanOrEqual(big.cx + big.maxHalfW, small.cx - small.maxHalfW + 1e-4)
+        XCTAssertEqual(OverlayLayout.clampItemScale(10), 3)
+        XCTAssertEqual(OverlayLayout.clampItemScale(.nan), 1)
+    }
+
+        func testOverlayMotionVariantsAndText() {
         XCTAssertEqual(OverlayLayout.motionVariant(0),
                        OverlayLayout.MotionVariant(delay: 0, side: 1, phase: 0, amount: 1))
         for i in 1..<OverlayLayout.maxItems {

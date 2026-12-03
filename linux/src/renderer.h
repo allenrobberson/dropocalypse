@@ -39,6 +39,8 @@ struct RenderSettings {
     int cycleable() const { return (userPresetStart >= 0 && !cycleUserPresets) ? userPresetStart : -1; }
     bool showLogo = true;
     float logoSize = 0.32f;
+    /// Each item's own Size (left to right): a multiplier on logoSize. Set by the app from its items.
+    float itemScale[kMaxOverlayItems] = {1, 1, 1, 1};
     float pulse = 0.7f, squash = 0.6f, bounce = 0.5f, slide = 0.4f, wobble = 0.35f;
     float glow = 0.6f, logoTint = 0.0f;
     bool logoTrails = false;
