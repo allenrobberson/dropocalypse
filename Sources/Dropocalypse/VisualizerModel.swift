@@ -71,7 +71,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     weak var renderer: Renderer? {
-        didSet { pushItems() }
+        didSet { pushItems(); pushCorners() }
     }
 
     private var keyMonitor: Any?
@@ -629,12 +629,151 @@ final class VisualizerModel: NSObject, ObservableObject {
         if askBackground { offerClearBackground(for: item.id, image: image) }
     }
 
+    // MARK: Corner logos (still pictures in the corners: a venue, sponsors)
+
+    struct CornerLogo: Codable, Equatable {
+        var on = false
+        var file = ""    // a PNG copy in the support folder; empty: no picture yet
+        var name = ""
+        var size = Double(OverlayLayout.cornerSizeDefault)
+    }
+    /// Top left, top right, bottom left, bottom right.
+    @Published private(set) var corners: [CornerLogo] = VisualizerModel.loadCorners()
+    private var cornerImages: [NSImage?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+    private var cornerKeyOverride: [String?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+
+    static var cornersURL: URL { supportDirectory.appendingPathComponent("corners.json") }
+
+    private static func loadCorners() -> [CornerLogo] {
+        var list = Array(repeating: CornerLogo(), count: OverlayLayout.cornerCount)
+        if let data = try? Data(contentsOf: cornersURL),
+           let saved = try? JSONDecoder().decode([CornerLogo].self, from: data) {
+            for (c, corner) in saved.prefix(OverlayLayout.cornerCount).enumerated() {
+                var kept = corner
+                kept.size = Double(OverlayLayout.clampCornerSize(Float(kept.size)))
+                if !kept.file.isEmpty,
+                   !FileManager.default.fileExists(atPath: supportDirectory.appendingPathComponent(kept.file).path) {
+                    kept = CornerLogo()   // its picture has gone missing
+                }
+                list[c] = kept
+            }
+        }
+        return list
+    }
+
+    private func saveCorners() {
+        if let data = try? JSONEncoder().encode(corners) { try? data.write(to: Self.cornersURL, options: .atomic) }
+    }
+
+    private func cornerImage(_ c: Int) -> NSImage? {
+        guard !corners[c].file.isEmpty else { return nil }
+        if cornerImages[c] == nil {
+            cornerImages[c] = NSImage(contentsOf: Self.supportDirectory.appendingPathComponent(corners[c].file))
+        }
+        return cornerImages[c]
+    }
+
+    private func pushCorners() {
+        guard let renderer else { return }
+        for c in 0..<OverlayLayout.cornerCount {
+            let image = cornerImage(c)
+            renderer.setCorner(c, image: image, key: corners[c].file + (cornerKeyOverride[c] ?? ""))
+            renderer.cornerOn[c] = corners[c].on && image != nil
+            renderer.cornerSizes[c] = OverlayLayout.clampCornerSize(Float(corners[c].size))
+        }
+    }
+
+    private func deleteCornerFile(_ file: String) {
+        guard !file.isEmpty else { return }
+        try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent(file))
+    }
+
+    /// Saves a PNG copy in the support folder; returns its file name.
+    private static func savePNG(_ image: NSImage, prefix: String) -> String? {
+        let file = "\(prefix)-\(UUID().uuidString).png"
+        guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]),
+              (try? png.write(to: supportDirectory.appendingPathComponent(file))) != nil else { return nil }
+        return file
+    }
+
+    /// The switch next to a corner: turning on a corner with no picture asks for one first.
+    func setCornerOn(_ c: Int, _ on: Bool) {
+        guard corners.indices.contains(c) else { return }
+        if on && corners[c].file.isEmpty { chooseCornerLogo(c); return }
+        corners[c].on = on
+        saveCorners()
+        pushCorners()
+    }
+
+    func setCornerSize(_ c: Int, _ size: Double) {
+        guard corners.indices.contains(c) else { return }
+        let clamped = Double(OverlayLayout.clampCornerSize(Float(size)))
+        guard corners[c].size != clamped else { return }
+        corners[c].size = clamped
+        saveCorners()
+        pushCorners()
+    }
+
+    func chooseCornerLogo(_ c: Int) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose the \(OverlayLayout.cornerNames[c].lowercased()) corner logo"
+        panel.message = "A still picture, like a venue logo. PNG with a transparent background works best."
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .gif, .bmp, .pdf, .svg, .image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url { setCornerLogo(c, from: url) }
+    }
+
+    func setCornerLogo(_ c: Int, from url: URL) {
+        guard corners.indices.contains(c) else { return }
+        guard let image = NSImage(contentsOf: url) else {
+            errorMessage = "Couldn't open \(url.lastPathComponent) as an image."
+            return
+        }
+        guard let file = Self.savePNG(image, prefix: "corner-\(c)") else {
+            errorMessage = "Couldn't save a copy of that image."
+            return
+        }
+        deleteCornerFile(corners[c].file)
+        corners[c] = CornerLogo(on: true, file: file, name: url.lastPathComponent, size: corners[c].size)
+        cornerImages[c] = image
+        cornerKeyOverride[c] = nil
+        errorMessage = nil
+        saveCorners()
+        pushCorners()
+        if let (rgba, w, h) = Self.rgbaPixels(of: image), logo_has_transparency(rgba, Int32(w), Int32(h)) == 0 {
+            backgroundPrompt = BackgroundPrompt(itemID: UUID(), corner: c, original: image, rgba: rgba,
+                                                width: w, height: h)
+        }
+    }
+
+    func removeCornerLogo(_ c: Int) {
+        guard corners.indices.contains(c) else { return }
+        if backgroundPrompt?.corner == c { backgroundPrompt = nil }
+        deleteCornerFile(corners[c].file)
+        corners[c] = CornerLogo(size: corners[c].size)
+        cornerImages[c] = nil
+        cornerKeyOverride[c] = nil
+        saveCorners()
+        pushCorners()
+    }
+
+    /// "Remove background…" next to a corner logo: straight to the preview.
+    func clearCornerBackground(_ c: Int) {
+        guard corners.indices.contains(c), let image = cornerImage(c),
+              let (rgba, w, h) = Self.rgbaPixels(of: image) else { return }
+        backgroundPrompt = BackgroundPrompt(itemID: UUID(), corner: c, original: image, rgba: rgba, width: w, height: h)
+        previewClearBackground(holes: false)
+    }
+
     // MARK: Transparent background (shared/remote/logo_background.cpp does the work)
 
     /// "Make the background transparent?" for a picture with a solid background. While it's
     /// open the item shows the result live on the visuals.
     struct BackgroundPrompt {
         let itemID: UUID
+        var corner: Int? = nil   // set when it's for a corner logo instead of an item
         let original: NSImage
         let rgba: [UInt8]       // straight RGBA, as the remover wants it
         let width: Int
@@ -655,7 +794,9 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     /// Yes: show the transparent version (again, after the "enclosed areas" switch changes).
     func previewClearBackground(holes: Bool) {
-        guard var prompt = backgroundPrompt, let item = items.first(where: { $0.id == prompt.itemID }) else {
+        guard var prompt = backgroundPrompt else { return }
+        let item = items.first(where: { $0.id == prompt.itemID })
+        if prompt.corner == nil && item == nil {
             backgroundPrompt = nil
             return
         }
@@ -666,6 +807,13 @@ final class VisualizerModel: NSObject, ObservableObject {
         prompt.holes = holes
         prompt.clear = clear
         backgroundPrompt = prompt
+        if let c = prompt.corner {
+            cornerImages[c] = clear
+            cornerKeyOverride[c] = "#clear\(holes ? 2 : 1)"
+            pushCorners()
+            return
+        }
+        guard let item else { return }
         imageCache[item.id] = clear
         imageKeyOverride[item.id] = item.file + "#clear\(holes ? 2 : 1)"
         pushItems()
@@ -675,6 +823,19 @@ final class VisualizerModel: NSObject, ObservableObject {
     func finishClearBackground(keep: Bool) {
         guard let prompt = backgroundPrompt else { return }
         backgroundPrompt = nil
+        if let c = prompt.corner {
+            cornerKeyOverride[c] = nil
+            if keep, let clear = prompt.clear, let file = Self.savePNG(clear, prefix: "corner-\(c)") {
+                deleteCornerFile(corners[c].file)
+                corners[c].file = file
+                cornerImages[c] = clear
+            } else {
+                cornerImages[c] = prompt.original
+            }
+            saveCorners()
+            pushCorners()
+            return
+        }
         imageKeyOverride[prompt.itemID] = nil
         guard let index = items.firstIndex(where: { $0.id == prompt.itemID }) else { return }
         if keep, let clear = prompt.clear, let tiff = clear.tiffRepresentation,

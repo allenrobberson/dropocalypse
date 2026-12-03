@@ -227,6 +227,20 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(e4.halfW / e4.halfH, 4, accuracy: 1e-4)
     }
 
+    func testCornerLogosKeepTheirPadding() {
+        let a: Float = 16.0 / 9.0
+        for size: Float in [0.04, 0.14, 0.6] {
+            for c in 0..<4 {
+                let r = OverlayLayout.cornerRect(corner: c, aspect: a, imageAspect: 2, size: size)
+                let left = c == 0 || c == 2, top = c < 2
+                XCTAssertEqual(left ? r.cx - r.hx + a : a - (r.cx + r.hx), OverlayLayout.cornerPad, accuracy: 1e-5)
+                XCTAssertEqual(top ? 1 - (r.cy + r.hy) : r.cy - r.hy + 1, OverlayLayout.cornerPad, accuracy: 1e-5)
+                XCTAssertEqual(r.hx / r.hy, 2, accuracy: 1e-4)
+            }
+        }
+        XCTAssertEqual(OverlayLayout.cornerRect(corner: 3, aspect: a, imageAspect: 2, size: 0.14).hx, 0.14, accuracy: 1e-5)
+    }
+
     func testOverlayWeightedSlots() {
         let a: Float = 16.0 / 9.0
         for k in 0..<4 {

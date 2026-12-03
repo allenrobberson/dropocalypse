@@ -29,6 +29,16 @@ The **Logo menu** in the toolbar lists your items:
 
 You can also **drag images** from Finder, File Explorer, your file manager or a web browser onto the window at any time. Drop several to add them all. When all 4 spaces are used, a dropped image replaces the last item.
 
+## Corner logos (venue and sponsors)
+
+Put a still picture in any corner: a venue logo, a sponsor, your own watermark. Find **Corner logos** at the bottom of the **Logo** menu (and under **Logos and text** in the detached controls).
+
+- Each corner (**Top left**, **Top right**, **Bottom left**, **Bottom right**) has its own switch, its own picture and its own **Size**. Use one corner, two or all four.
+- Corner logos never move with the music. They sit on top of everything, like a watermark, and show up in recordings too.
+- **Size** is the picture's longer side as a share of the screen's height (4% to 60%). The gap to the edges of the screen stays exactly the same at every size, so it always looks neatly lined up.
+- **Remove background…** makes a plain-colored background transparent, and you see the result on the visuals before you keep it. Pictures with a solid background also get this offer when you choose them.
+- **Show logos (G)** hides the bouncing logos only; turn a corner's switch off to hide that corner logo.
+
 ## Motion panel
 
 These sliders control how your logo reacts to the bass. **0 turns a motion off completely**; the highest setting is 1.5. The four **Logo layers** sliders at the bottom go from 0 to 100.

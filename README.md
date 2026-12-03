@@ -272,6 +272,16 @@ You can also **drag images** from Finder, File Explorer, your file manager or a 
 
 **Logo layers:** raise any of the **Wave**, **Explode**, **Bands** or **Scatter** sliders in the [Motion panel](#motion-panel) (0 = still, 100 = super wild) and each logo is split into its separate shapes, which move on the beat on their own. A shape is any part that doesn't touch another, so a logo with spaced-out letters, or a text item, splits letter by letter; a solid badge stays in one piece. Tiny specks join the nearest shape, and a logo is split into at most 24 layers.
 
+### Corner logos (venue and sponsors)
+
+Put a still picture in any corner: a venue logo, a sponsor, your own watermark. Find **Corner logos** at the bottom of the **Logo** menu (and under **Logos and text** in the detached controls).
+
+- Each corner (**Top left**, **Top right**, **Bottom left**, **Bottom right**) has its own switch, its own picture and its own **Size**. Use one corner, two or all four.
+- Corner logos never move with the music. They sit on top of everything, like a watermark, and show up in recordings too.
+- **Size** is the picture's longer side as a share of the screen's height (4% to 60%). The gap to the edges of the screen stays exactly the same at every size, so it always looks neatly lined up.
+- **Remove background…** makes a plain-colored background transparent, and you see the result on the visuals before you keep it. Pictures with a solid background also get this offer when you choose them.
+- **Show logos (G)** hides the bouncing logos only; turn a corner's switch off to hide that corner logo.
+
 ### Style controls
 
 | Control | What it does |

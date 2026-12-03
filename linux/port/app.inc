@@ -57,6 +57,7 @@ struct App {
 
     std::vector<std::string> pendingDrop;   // files dropped on a window, loaded on the next frame
     std::vector<LogoImage> itemImages;      // one per settings.items entry, as the renderer shows them
+    LogoImage cornerImages[kCornerCount]; // the corner logos' pictures (empty: none chosen)
     int pendingReplace = -1;                // the next chosen image replaces this item instead of adding one
     bool quitRequested = false;
 };

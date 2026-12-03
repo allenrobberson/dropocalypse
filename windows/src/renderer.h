@@ -43,6 +43,10 @@ struct RenderSettings {
     float logoSize = 0.32f;
     /// Each item's own Size (left to right): a multiplier on logoSize. Set by the app from its items.
     float itemScale[kMaxOverlayItems] = {1, 1, 1, 1};
+    /// Corner logos (top left, top right, bottom left, bottom right): still pictures that never
+    /// move with the music. Shown when on and the app has given that corner a picture.
+    bool cornerOn[kCornerCount] = {false, false, false, false};
+    float cornerSize[kCornerCount] = {kCornerSizeDefault, kCornerSizeDefault, kCornerSizeDefault, kCornerSizeDefault};
     float pulse = 0.7f, squash = 0.6f, bounce = 0.5f, slide = 0.4f, wobble = 0.35f;
     float glow = 0.6f, logoTint = 0.0f;
     bool logoTrails = false;
@@ -127,6 +131,8 @@ public:
     /// The logos and text items to show, left to right (top to bottom in portrait), up to
     /// kMaxOverlayItems. An empty list shows the "YOUR LOGO" placeholder.
     void setItems(const std::vector<LogoImage>& images);
+    /// A corner logo's picture (0 top left .. 3 bottom right); null or an empty image clears it.
+    void setCorner(int corner, const LogoImage* image);
 
     /// Renders one frame into `target`. May advance settings.sceneIndex when auto-cycling.
     void render(ID3D11RenderTargetView* target, int width, int height, AudioAnalysis& analysis,
@@ -179,6 +185,9 @@ private:
     Com<ID3D11Texture2D> logoTex_[kMaxOverlayItems];
     Com<ID3D11ShaderResourceView> logoSRV_[kMaxOverlayItems];
     float logoAspect_[kMaxOverlayItems] = {1, 1, 1, 1};
+    Com<ID3D11Texture2D> cornerTex_[kCornerCount];
+    Com<ID3D11ShaderResourceView> cornerSRV_[kCornerCount];
+    float cornerAspect_[kCornerCount] = {1, 1, 1, 1};
     int itemCount_ = 0;
 
     /// Each item split into its separate shapes, one texture per shape.

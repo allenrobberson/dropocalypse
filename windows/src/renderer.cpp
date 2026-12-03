@@ -1536,6 +1536,32 @@ bool Renderer::init(ID3D11Device* device, ID3D11DeviceContext* ctx, std::wstring
     return true;
 }
 
+void Renderer::setCorner(int corner, const LogoImage* img) {
+    if (!device_ || corner < 0 || corner >= kCornerCount) return;
+    cornerTex_[corner].Reset();
+    cornerSRV_[corner].Reset();
+    if (!img || img->width <= 0 || img->height <= 0) return;
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = img->width;
+    d.Height = img->height;
+    d.MipLevels = 0; // full chain: it stays sharp when shown small
+    d.ArraySize = 1;
+    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.Usage = D3D11_USAGE_DEFAULT;
+    d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    d.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    ComPtr<ID3D11Texture2D> tex;
+    if (FAILED(device_->CreateTexture2D(&d, nullptr, &tex))) return;
+    ctx_->UpdateSubresource(tex.Get(), 0, nullptr, img->rgba.data(), img->width * 4, 0);
+    ComPtr<ID3D11ShaderResourceView> srv;
+    if (FAILED(device_->CreateShaderResourceView(tex.Get(), nullptr, &srv))) return;
+    ctx_->GenerateMips(srv.Get());
+    cornerTex_[corner] = tex;
+    cornerSRV_[corner] = srv;
+    cornerAspect_[corner] = (float)img->width / (float)img->height;
+}
+
 void Renderer::setItems(const std::vector<LogoImage>& images) {
     if (!device_) return;
     std::vector<LogoImage> list;
@@ -2084,6 +2110,19 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
         lu.opacity = 1;
         lu.tintAmount = st.logoTint;
         drawItem(i, lu, blendPremul_.Get());
+    }
+
+    // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
+    for (int c = 0; c < kCornerCount; ++c) {
+        if (!st.cornerOn[c] || !cornerSRV_[c]) continue;
+        const CornerRect r = cornerRect(c, aspect, cornerAspect_[c], st.cornerSize[c]);
+        LogoCB cu{};
+        cu.cx = r.cx; cu.cy = r.cy; cu.hx = r.hx; cu.hy = r.hy;
+        cu.aspect = aspect;
+        cu.opacity = 1;
+        cu.r = cu.g = cu.b = 1;
+        logoSRV = cornerSRV_[c].Get();
+        drawLogo(cu, blendPremul_.Get());
     }
 
     ctx_->PSSetShaderResources(0, 1, nullSRV);

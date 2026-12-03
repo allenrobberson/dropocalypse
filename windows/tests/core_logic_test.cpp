@@ -334,6 +334,54 @@ static void testOverlayLayout() {
     CHECK(near(itemSlot(0, 2, a, junk).cx, itemSlot(0, 2, a).cx));
 }
 
+static void testCornerLogos() {
+    const float a = 16.0f / 9.0f;
+    // Padding stays exactly the same at every size, on both sides of each corner.
+    for (float size : {0.04f, 0.14f, 0.3f, 0.6f}) {
+        for (int c = 0; c < kCornerCount; ++c) {
+            CornerRect r = cornerRect(c, a, 2.0f, size);
+            const bool left = c == 0 || c == 2, top = c < 2;
+            CHECK(near(left ? (r.cx - r.hx) - (-a) : a - (r.cx + r.hx), kCornerPad));
+            CHECK(near(top ? 1 - (r.cy + r.hy) : (r.cy - r.hy) + 1, kCornerPad));
+            CHECK(near(r.hx / r.hy, 2.0f));                               // keeps its shape
+            CHECK(r.hx <= a * 0.5f && r.hy <= 0.5f);                       // stays in its quarter
+        }
+    }
+    // Size is the longer side as a fraction of the frame's height.
+    CHECK(near(cornerRect(3, a, 2.0f, 0.14f).hx, 0.14f));
+    CHECK(near(cornerRect(3, a, 0.5f, 0.14f).hy, 0.14f));
+    CHECK(cornerRect(3, a, 2.0f, 0.3f).hx > cornerRect(3, a, 2.0f, 0.14f).hx);
+    // Portrait: still padded and inside the frame.
+    CornerRect pr = cornerRect(1, 9.0f / 16.0f, 4.0f, 0.6f);
+    CHECK(near((9.0f / 16.0f) - (pr.cx + pr.hx), kCornerPad) && pr.cx - pr.hx >= 0);
+    CHECK(near(clampCornerSize(9), kCornerSizeMax) && near(clampCornerSize(std::nanf("")), kCornerSizeDefault));
+    // Settings round trip.
+    CornerLogoInfo c[kCornerCount];
+    c[0].on = true; c[0].file = "/x/corner-0.png"; c[0].name = "venue.png"; c[0].size = 0.2f;
+    c[3].on = true; c[3].file = "/x/corner-3.png"; c[3].name = "sponsor.png";
+    const std::string text = serializeCorners(c);
+    std::map<std::string, std::string> kv;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t j = text.find('\n', i);
+        std::string line = text.substr(i, j - i);
+        size_t eq = line.find('=');
+        kv[line.substr(0, eq)] = line.substr(eq + 1);
+        i = j + 1;
+    }
+    auto get = [&](const std::string& k, std::string& v) {
+        auto it = kv.find(k);
+        if (it == kv.end()) return false;
+        v = it->second;
+        return true;
+    };
+    CornerLogoInfo back[kCornerCount];
+    parseCorners(get, back);
+    CHECK(back[0].on && back[0].file == "/x/corner-0.png" && back[0].name == "venue.png" && near(back[0].size, 0.2f));
+    CHECK(!back[1].on && back[1].file.empty() && near(back[1].size, kCornerSizeDefault));
+    CHECK(back[3].on && back[3].name == "sponsor.png");
+}
+
 static void testOverlayMotionAndText() {
     MotionVariant v0 = motionVariant(0);
     CHECK(near(v0.delay, 0) && near(v0.side, 1) && near(v0.phase, 0) && near(v0.amount, 1));
@@ -462,6 +510,7 @@ int main() {
     testUpdateHosts();
     testOverlayLayout();
     testOverlayMotionAndText();
+    testCornerLogos();
     testOverlaySettings();
     if (gFailures) {
         std::fprintf(stderr, "%d check(s) failed\n", gFailures);

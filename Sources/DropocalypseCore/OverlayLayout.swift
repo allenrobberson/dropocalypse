@@ -115,4 +115,39 @@ public enum OverlayLayout {
         let trimmed = oneLine.trimmingCharacters(in: .whitespaces)
         return String(trimmed.prefix(60))
     }
+
+    // MARK: Corner logos (still pictures in the corners of the frame)
+
+    /// 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+    public static let cornerCount = 4
+    public static let cornerNames = ["Top left", "Top right", "Bottom left", "Bottom right"]
+    /// Size is the logo's longer side as a fraction of the frame's height.
+    public static let cornerSizeRange: ClosedRange<Float> = 0.04...0.6
+    public static let cornerSizeDefault: Float = 0.14
+    /// Gap to the frame's edges (fraction of the half-height): the same at every Size.
+    public static let cornerPad: Float = 0.06
+
+    public static func clampCornerSize(_ s: Float) -> Float {
+        s.isFinite ? min(max(s, cornerSizeRange.lowerBound), cornerSizeRange.upperBound) : cornerSizeDefault
+    }
+
+    /// Same as cornerRect in windows/src/core_logic.h: x from -aspect to aspect, y from -1 (bottom)
+    /// to 1 (top). The outer edges sit exactly cornerPad in from the frame's edges.
+    public static func cornerRect(corner rawCorner: Int, aspect rawAspect: Float, imageAspect rawImage: Float,
+                                  size rawSize: Float) -> (cx: Float, cy: Float, hx: Float, hy: Float) {
+        let aspect: Float = rawAspect > 0.05 ? rawAspect : 1
+        let ia: Float = rawImage > 0.01 && rawImage <= 100 ? rawImage : 1
+        let corner = (0..<cornerCount).contains(rawCorner) ? rawCorner : 3
+        let size = clampCornerSize(rawSize)
+        var hx: Float, hy: Float
+        if ia >= 1 { hx = size; hy = size / ia } else { hy = size; hx = size * ia }
+        let maxHx = (aspect - 1.5 * cornerPad) * 0.5, maxHy = (1 - 1.5 * cornerPad) * 0.5
+        var fit: Float = 1
+        if hx > maxHx { fit = maxHx / hx }
+        if hy * fit > maxHy { fit = maxHy / hy }
+        hx *= fit; hy *= fit
+        let left = corner == 0 || corner == 2, top = corner < 2
+        return (left ? -aspect + cornerPad + hx : aspect - cornerPad - hx,
+                top ? 1 - cornerPad - hy : -1 + cornerPad + hy, hx, hy)
+    }
 }

@@ -136,6 +136,7 @@ static void openWithDesktop(const std::string& target) { launchDetached({"xdg-op
 
 struct AppSettings {
     RenderSettings r;
+    CornerLogoInfo corners[kCornerCount];   // venue / sponsor logos in the corners
     std::string audioSource = "loop:"; // default: what the PC is playing
     float sensitivity = 1.0f;
     float beatThreshold = 1.35f;
@@ -200,6 +201,7 @@ static std::string serialize(const AppSettings& s) {
     out += "phoneTokens=" + s.phoneTokens + "\n";
     out += "phoneAddress=" + s.phoneAddress + "\n";
     out += serializeItems(s.items);
+    out += serializeCorners(s.corners);
     return out;
 }
 
@@ -280,6 +282,12 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
         v = it->second;
         return true;
     });
+    parseCorners([&](const std::string& k, std::string& v) {
+        auto it = kv.find(k);
+        if (it == kv.end()) return false;
+        v = it->second;
+        return true;
+    }, s.corners);
     return true;
 }
 
@@ -361,6 +369,7 @@ struct App {
 
     std::vector<std::string> pendingDrop;   // files dropped on a window, loaded on the next frame
     std::vector<LogoImage> itemImages;      // one per settings.items entry, as the renderer shows them
+    LogoImage cornerImages[kCornerCount]; // the corner logos' pictures (empty: none chosen)
     int pendingReplace = -1;                // the next chosen image replaces this item instead of adding one
     bool quitRequested = false;
 };
@@ -990,6 +999,7 @@ struct BackgroundPrompt {
     bool previewing = false;   // false: asking; true: showing the transparent version
     bool holes = false;        // also clear enclosed areas (inside letters)
     std::string file;          // the item it's for (found again by its file, in case items moved)
+    int corner = -1;           // or the corner logo it's for (0 top left .. 3 bottom right)
     LogoImage original;
     std::vector<uint8_t> clear;   // the transparent version, straight RGBA
 };
@@ -1091,6 +1101,91 @@ static void moveItem(int i, int delta) {
     applyItems();
 }
 
+// ---- Corner logos: a still picture in each corner you turn on (venue, sponsors).
+
+/// Only copies in Dropocalypse's own data folder are ever deleted.
+static bool isOwnDataFile(const std::string& file) {
+    if (file.empty()) return false;
+    std::wstring f = widen(file), dir = g.dataDir;
+    return f.size() > dir.size() && f.compare(0, dir.size(), dir) == 0;
+}
+
+static void applyCorner(int c) {
+    const LogoImage& img = g.cornerImages[c];
+    g.renderer.setCorner(c, img.width > 0 ? &img : nullptr);
+}
+
+/// At launch: load each corner's saved picture. One that has gone missing is forgotten.
+static void loadCorners() {
+    for (int c = 0; c < kCornerCount; ++c) {
+        CornerLogoInfo& ci = g.settings.corners[c];
+        g.cornerImages[c] = LogoImage();
+        if (!ci.file.empty()) {
+            std::wstring err;
+            if (!loadLogoImage(widen(ci.file), g.cornerImages[c], err)) {
+                g.cornerImages[c] = LogoImage();
+                ci.file.clear();
+                ci.name.clear();
+                ci.on = false;
+            }
+        }
+        applyCorner(c);
+    }
+}
+
+/// Gives a corner a new picture (a private copy) and turns that corner on.
+static void setCornerLogoFrom(int c, const std::wstring& path) {
+    if (c < 0 || c >= kCornerCount) return;
+    LogoImage img;
+    std::wstring err;
+    if (!loadLogoImage(path, img, err)) {
+        g.errorMessage = err;
+        return;
+    }
+    static unsigned counter = 0;
+    std::wstring dest = dataPath(L"corner-" + std::to_wstring(c) + L"-" + std::to_wstring((long long)std::time(nullptr)) +
+                                 L"-" + std::to_wstring(++counter) + extensionOf(path));
+    if (!copyItemFile(path, dest)) dest = path;
+    CornerLogoInfo& ci = g.settings.corners[c];
+    if (isOwnDataFile(ci.file) && widen(ci.file) != dest) deleteItemFile(widen(ci.file));
+    ci.file = narrow(dest);
+    ci.name = narrow(fileNameOf(path));
+    ci.on = true;
+    g.cornerImages[c] = std::move(img);
+    g.errorMessage.clear();
+    applyCorner(c);
+    const LogoImage& added = g.cornerImages[c];
+    if (!logo_has_transparency(added.rgba.data(), added.width, added.height)) {
+        gBg = BackgroundPrompt();
+        gBg.active = true;
+        gBg.file = ci.file;
+        gBg.corner = c;
+        gBg.original = added;
+    }
+}
+
+/// "Remove background" next to a corner logo: straight to the preview of the transparent version.
+static void clearCornerBackground(int c) {
+    if (c < 0 || c >= kCornerCount || g.cornerImages[c].width <= 0) return;
+    gBg = BackgroundPrompt();
+    gBg.active = true;
+    gBg.file = g.settings.corners[c].file;
+    gBg.corner = c;
+    gBg.original = g.cornerImages[c];
+    gBg.previewing = true;
+}
+
+static void removeCornerLogo(int c) {
+    if (c < 0 || c >= kCornerCount) return;
+    CornerLogoInfo& ci = g.settings.corners[c];
+    if (isOwnDataFile(ci.file)) deleteItemFile(widen(ci.file));
+    ci.file.clear();
+    ci.name.clear();
+    ci.on = false;
+    g.cornerImages[c] = LogoImage();
+    applyCorner(c);
+}
+
 static void chooseLogo() {
     if (g.pendingReplace < 0 && (int)g.settings.items.size() >= kMaxOverlayItems) {
         g.errorMessage = L"That's the most: 4 logos or text items at once. Remove one to add another.";
@@ -1100,6 +1195,16 @@ static void chooseLogo() {
                                               : "Add a logo (PNG with a transparent background works best)";
     runDialog(1,
               {"zenity", "--file-selection", std::string("--title=") + title,
+               "--file-filter=Images | *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.bmp *.BMP *.tga *.TGA",
+               "--file-filter=All files | *"},
+              {"kdialog", "--title", title, "--getopenfilename", homeDir(),
+               "Images (*.png *.jpg *.jpeg *.gif *.bmp *.tga)"});
+}
+
+static void chooseCornerLogo(int c) {
+    const std::string title = std::string("Choose the ") + cornerName(c) + " corner logo";
+    runDialog(10 + c,
+              {"zenity", "--file-selection", "--title=" + title,
                "--file-filter=Images | *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.bmp *.BMP *.tga *.TGA",
                "--file-filter=All files | *"},
               {"kdialog", "--title", title, "--getopenfilename", homeDir(),
@@ -1205,7 +1310,7 @@ static void pollDialog() {
     gDialog.ready = false;
     if (gDialog.result == "\x01nodialog") {
         if (gDialog.kind == 1) g.pendingReplace = -1;
-        g.errorMessage = gDialog.kind == 1
+        g.errorMessage = gDialog.kind == 1 || gDialog.kind >= 10
                              ? L"No file chooser found (zenity or kdialog). Drag an image onto the window instead."
                              : L"No folder chooser found. Install zenity or kdialog to pick a folder.";
         return;
@@ -1215,6 +1320,7 @@ static void pollDialog() {
         return;
     }
     if (gDialog.kind == 1) loadLogoFrom(widen(gDialog.result));
+    else if (gDialog.kind >= 10 && gDialog.kind < 10 + kCornerCount) setCornerLogoFrom(gDialog.kind - 10, widen(gDialog.result));
     else if (gDialog.kind == 2) g.settings.recordFolder = widen(gDialog.result);
     else if (gDialog.kind == 3) {
         g.settings.milkFolder = widen(gDialog.result);
@@ -2044,7 +2150,11 @@ static void phonePanelBody() {
 }
 
 // ---- "Make the background transparent?" (shared/remote/logo_background.cpp does the work).
+/// Corner logos are slots kCornerSlot + corner.
+constexpr int kCornerSlot = 100;
 static int backgroundPromptSlot() {
+    if (gBg.corner >= 0)
+        return gBg.corner < kCornerCount && g.settings.corners[gBg.corner].file == gBg.file ? kCornerSlot + gBg.corner : -1;
     for (size_t i = 0; i < g.settings.items.size(); ++i)
         if (!g.settings.items[i].isText && g.settings.items[i].file == gBg.file) return (int)i;
     return -1;
@@ -2063,12 +2173,40 @@ static void showClearBackground(int slot) {
         const unsigned a = img.rgba[p + 3];
         for (int c = 0; c < 3; ++c) img.rgba[p + c] = (uint8_t)((img.rgba[p + c] * a + 127) / 255);
     }
+    if (slot >= kCornerSlot) {
+        g.cornerImages[slot - kCornerSlot] = std::move(img);
+        applyCorner(slot - kCornerSlot);
+        return;
+    }
     g.itemImages[slot] = std::move(img);
     applyItems();
 }
 
 /// Keeps the transparent version (saved as a PNG, so it stays after a restart) or goes back.
 static void finishBackgroundPrompt(int slot, bool keep) {
+    if (slot >= kCornerSlot) {
+        const int c = slot - kCornerSlot;
+        CornerLogoInfo& ci = g.settings.corners[c];
+        size_t size = 0;
+        uint8_t* png = keep && !gBg.clear.empty()
+                           ? logo_encode_png(gBg.clear.data(), gBg.original.width, gBg.original.height, &size)
+                           : nullptr;
+        if (png) {
+            static unsigned counter = 0;
+            const std::wstring dest = dataPath(L"corner-" + std::to_wstring(c) + L"-" +
+                                               std::to_wstring((long long)std::time(nullptr)) + L"-clear-" +
+                                               std::to_wstring(++counter) + L".png");
+            writeFile(dest, std::string((const char*)png, size));
+            logo_free(png);
+            if (isOwnDataFile(ci.file)) deleteItemFile(widen(ci.file));
+            ci.file = narrow(dest);
+        } else {
+            g.cornerImages[c] = gBg.original;
+            applyCorner(c);
+        }
+        gBg = BackgroundPrompt();
+        return;
+    }
     if (slot >= 0) {
         if (keep && !gBg.clear.empty()) {
             size_t size = 0;
@@ -2147,6 +2285,57 @@ static void motionPanelBody(RenderSettings& r) {
                         "outward. Bands: rides the bass/mid/treble. Scatter: flies every which way.");
     ImGui::PopTextWrapPos();
     if (ui3d::button("Reset to defaults")) resetMotion(r);
+}
+
+/// Corner logos: one row per corner with its switch, picture and its own Size.
+static void cornersEditor(float width) {
+    ImGui::SeparatorText("Corner logos");
+    ImGui::TextDisabled("Still pictures (a venue, sponsors) that stay put in the corners.");
+    const ImGuiStyle& st = ImGui::GetStyle();
+    for (int c = 0; c < kCornerCount; ++c) {
+        CornerLogoInfo& ci = g.settings.corners[c];
+        ImGui::PushID(1000 + c);
+        const float x0 = ImGui::GetCursorPosX();
+        bool on = ci.on;
+        if (ui3d::toggle(cornerName(c), &on)) {
+            if (on && ci.file.empty()) chooseCornerLogo(c);   // turns on once a picture is chosen
+            else ci.on = on;
+        }
+        const float labelEnd = x0 + ui3d::px(42) + st.ItemInnerSpacing.x +
+                               ImGui::CalcTextSize("Bottom right").x + st.ItemSpacing.x * 2;
+        const char* pick = ci.file.empty() ? "Choose..." : "Replace...";
+        const float pickW = ui3d::keyWidth(pick), removeW = ci.file.empty() ? 0 : ui3d::keyWidth("Remove");
+        const float right = pickW + (removeW > 0 ? removeW + st.ItemSpacing.x : 0);
+        const float nameW = std::max(20 * g.dpi, x0 + width - labelEnd - right - st.ItemSpacing.x);
+        ImGui::SameLine(labelEnd);
+        ImGui::AlignTextToFramePadding();
+        if (ci.file.empty()) ImGui::TextDisabled("%s", ellipsize("No picture", nameW).c_str());
+        else ImGui::TextUnformatted(ellipsize(ci.name.empty() ? std::string("Logo") : ci.name, nameW).c_str());
+        if (ImGui::IsItemHovered() && !ci.name.empty()) ImGui::SetTooltip("%s", ci.name.c_str());
+        ImGui::SameLine(x0 + width - right);
+        if (ui3d::button(pick)) chooseCornerLogo(c);
+        if (!ci.file.empty()) {
+            ImGui::SameLine();
+            if (ui3d::button("Remove")) removeCornerLogo(c);
+        }
+        if (!ci.file.empty()) {
+            ImGui::Indent(ui3d::px(50));
+            ImGui::BeginDisabled(gBg.active);
+            if (ui3d::button("Remove background..."))
+                clearCornerBackground(c);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Make a plain-colored background transparent. You see it before you keep it.");
+            float pct = clampCornerSize(ci.size) * 100.0f;
+            if (slider("Size##corner", &pct, kCornerSizeMin * 100.0f, kCornerSizeMax * 100.0f, "%.0f%%"))
+                ci.size = clampCornerSize(pct / 100.0f);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Its longer side, as a share of the screen's height. The gap to the edges "
+                                  "stays the same at every size.");
+            ImGui::Unindent(ui3d::px(50));
+        }
+        ImGui::PopID();
+    }
 }
 
 static void logoPanelBody(RenderSettings& r) {
@@ -2517,6 +2706,7 @@ static void drawToolbar(float dt) {
         itemsEditor(430 * g.dpi);
         ImGui::Separator();
         logoPanelBody(r);
+        cornersEditor(430 * g.dpi);
         if (!g.settings.items.empty() && ui3d::button("Remove all")) clearLogo();
         ImGui::PopTextWrapPos();
         ImGui::EndPopup();
@@ -2644,6 +2834,7 @@ static void drawControlsPanel() {
     ImGui::SeparatorText("Logos and text");
     itemsEditor(ImGui::GetContentRegionAvail().x);
     ui3d::toggle("Show logos (G)", &r.showLogo);
+    cornersEditor(ImGui::GetContentRegionAvail().x);
 
     // Style
     ImGui::SeparatorText("Style");
@@ -3062,6 +3253,7 @@ int main(int argc, char** argv) {
     installCallbacks(g.window);
 
     loadItems();
+    loadCorners();
     for (const std::string& f : openFiles) loadLogoFrom(widen(f));
 
     refreshSources();   // fills in a moment later, off the UI thread
@@ -3137,6 +3329,10 @@ int main(int argc, char** argv) {
         // Visualizer. Each item's own Size goes along with the settings.
         for (int k = 0; k < kMaxOverlayItems; ++k)
             g.settings.r.itemScale[k] = k < (int)g.settings.items.size() ? clampItemScale(g.settings.items[k].scale) : 1.0f;
+        for (int c = 0; c < kCornerCount; ++c) {
+            g.settings.r.cornerOn[c] = g.settings.corners[c].on && g.cornerImages[c].width > 0;
+            g.settings.r.cornerSize[c] = clampCornerSize(g.settings.corners[c].size);
+        }
         if (g.milkRescan) refreshMilkdrop();
         g.renderer.render(0, g.width, g.height, g.audio.analysis, g.audio.sampleRate.load(), g.settings.r);
         if (g.recorder.isRecording()) {   // before the toolbar is drawn on top

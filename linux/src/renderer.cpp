@@ -1538,6 +1538,30 @@ bool Renderer::init(std::wstring& error) {
     return glGetError() == GL_NO_ERROR || true;
 }
 
+void Renderer::setCorner(int corner, const LogoImage* img) {
+    if (corner < 0 || corner >= kCornerCount) return;
+    GLuint& tex = cornerTex_[corner];
+    if (!img || img->width <= 0 || img->height <= 0) {
+        if (tex) glDeleteTextures(1, &tex);
+        tex = 0;
+        return;
+    }
+    if (!tex) glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, img->width, img->height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 img->rgba.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    const float zero[4] = {0, 0, 0, 0};
+    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, zero);
+    cornerAspect_[corner] = (float)img->width / (float)img->height;
+}
+
 void Renderer::setItems(const std::vector<LogoImage>& images) {
     std::vector<const LogoImage*> list;
     for (const LogoImage& img : images)
@@ -2077,6 +2101,18 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
         lu.opacity = 1;
         lu.tintAmount = st.logoTint;
         drawItem(i, lu, BlendPremul);
+    }
+
+    // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
+    for (int c = 0; c < kCornerCount; ++c) {
+        if (!st.cornerOn[c] || !cornerTex_[c]) continue;
+        const CornerRect r = cornerRect(c, aspect, cornerAspect_[c], st.cornerSize[c]);
+        LogoCB cu{};
+        cu.cx = r.cx; cu.cy = r.cy; cu.hx = r.hx; cu.hy = r.hy;
+        cu.aspect = aspect;
+        cu.opacity = 1;
+        cu.r = cu.g = cu.b = 1;
+        drawLogo(cu, BlendPremul, cornerTex_[c]);
     }
 
     setBlend(BlendNone);

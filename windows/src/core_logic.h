@@ -691,3 +691,90 @@ inline std::vector<OverlayItemInfo> parseItems(Get get) {
     }
     return items;
 }
+
+// ---- Corner logos: still pictures (a venue logo, a sponsor) in the corners of the frame. ----
+
+/// Corners, in this order everywhere (settings keys, UI rows, phone remote).
+enum Corner { kCornerTopLeft = 0, kCornerTopRight = 1, kCornerBottomLeft = 2, kCornerBottomRight = 3 };
+constexpr int kCornerCount = 4;
+/// Size is the logo's longer side as a fraction of the frame's height.
+constexpr float kCornerSizeMin = 0.04f, kCornerSizeMax = 0.6f, kCornerSizeDefault = 0.14f;
+/// Gap between the logo and the frame's edges, as a fraction of the frame's half-height: the
+/// same on both sides of the corner and the same at every Size.
+constexpr float kCornerPad = 0.06f;
+
+inline const char* cornerName(int corner) {
+    static const char* names[kCornerCount] = {"Top left", "Top right", "Bottom left", "Bottom right"};
+    return corner >= 0 && corner < kCornerCount ? names[corner] : names[0];
+}
+
+inline float clampCornerSize(float s) {
+    if (!(s == s) || s > 1e6f || s < -1e6f) return kCornerSizeDefault;
+    return s < kCornerSizeMin ? kCornerSizeMin : (s > kCornerSizeMax ? kCornerSizeMax : s);
+}
+
+struct CornerRect { float cx = 0, cy = 0, hx = 0, hy = 0; };
+
+/// Where a corner logo goes, in the same units as the bouncing logos: x from -aspect to aspect,
+/// y from -1 (bottom) to 1 (top). Its outer edges sit exactly kCornerPad in from the frame's
+/// edges, whatever its Size; a logo never grows past a quarter of the frame.
+inline CornerRect cornerRect(int corner, float aspect, float imageAspect, float size) {
+    if (!(aspect > 0.05f)) aspect = 1.0f;
+    if (!(imageAspect > 0.01f) || imageAspect > 100.0f) imageAspect = 1.0f;
+    if (corner < 0 || corner >= kCornerCount) corner = kCornerBottomRight;
+    size = clampCornerSize(size);
+    CornerRect r;
+    if (imageAspect >= 1.0f) { r.hx = size; r.hy = size / imageAspect; }
+    else { r.hy = size; r.hx = size * imageAspect; }
+    const float maxHx = (aspect - 1.5f * kCornerPad) * 0.5f, maxHy = (1.0f - 1.5f * kCornerPad) * 0.5f;
+    float fit = 1.0f;
+    if (r.hx > maxHx) fit = maxHx / r.hx;
+    if (r.hy * fit > maxHy) fit = maxHy / r.hy;
+    r.hx *= fit;
+    r.hy *= fit;
+    const bool left = corner == kCornerTopLeft || corner == kCornerBottomLeft;
+    const bool top = corner == kCornerTopLeft || corner == kCornerTopRight;
+    r.cx = left ? -aspect + kCornerPad + r.hx : aspect - kCornerPad - r.hx;
+    r.cy = top ? 1.0f - kCornerPad - r.hy : -1.0f + kCornerPad + r.hy;
+    return r;
+}
+
+/// One corner's settings: shown or not, its own picture (a copy in the app's folder) and Size.
+struct CornerLogoInfo {
+    bool on = false;
+    std::string file, name;
+    float size = kCornerSizeDefault;
+};
+
+inline std::string serializeCorners(const CornerLogoInfo (&c)[kCornerCount]) {
+    std::string out;
+    for (int i = 0; i < kCornerCount; ++i) {
+        const std::string p = "corner" + std::to_string(i) + ".";
+        char sz[32];
+        std::snprintf(sz, sizeof(sz), "%.4f", clampCornerSize(c[i].size));
+        out += p + "on=" + (c[i].on ? "1" : "0") + "\n";
+        out += p + "size=" + sz + "\n";
+        if (!c[i].file.empty()) {
+            out += p + "file=" + c[i].file + "\n";
+            out += p + "name=" + c[i].name + "\n";
+        }
+    }
+    return out;
+}
+
+template <typename Get>
+inline void parseCorners(Get get, CornerLogoInfo (&c)[kCornerCount]) {
+    for (int i = 0; i < kCornerCount; ++i) {
+        const std::string p = "corner" + std::to_string(i) + ".";
+        CornerLogoInfo ci;
+        std::string v;
+        if (get(p + "on", v)) ci.on = v == "1";
+        if (get(p + "size", v)) ci.size = clampCornerSize((float)std::atof(v.c_str()));
+        if (get(p + "file", v)) ci.file = v;
+        if (get(p + "name", v)) ci.name = v;
+        // Strip anything that would break the one-line-per-key settings file.
+        for (std::string* s : {&ci.file, &ci.name})
+            for (char& ch : *s) if (ch == '\n' || ch == '\r') ch = ' ';
+        c[i] = ci;
+    }
+}

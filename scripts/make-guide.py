@@ -633,6 +633,15 @@ def build():
         ["<b>Show logos</b> (G)", "On", "Hides or shows every logo and text item"],
     ], [1.6 * inch, 0.85 * inch, 4.05 * inch]))
 
+    s.append(sub("Corner logos (venue and sponsors, at the bottom of the Logo menu)"))
+    s.append(table(["Control", "Default", "What it does"], [
+        ["<b>Top left</b> … <b>Bottom right</b>", "Off", "A switch for each corner. Use one, two or all four. Each corner has its own picture (<b>Choose…</b> / <b>Replace…</b>)"],
+        ["<b>Size</b>", "14%", "That corner logo's longer side, as a share of the screen's height (4% to 60%). The gap to the screen's edges stays the same at every size"],
+        ["<b>Remove background…</b>", "", "Makes a plain-colored background transparent; you see it on the visuals before you keep it"],
+    ], [1.6 * inch, 0.85 * inch, 4.05 * inch]))
+    s.append(P("Corner logos never move with the music: they stay put on top of everything, like a watermark, "
+               "and they show in recordings too.", body))
+
     s.append(sub("Audio menu"))
     s.append(table(["Control", "Default", "What it does"], [
         ["<b>Listen to</b> (Mac)", "Default input",

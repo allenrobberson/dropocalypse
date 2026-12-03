@@ -30,7 +30,7 @@ static void pollDialog() {
     gDialog.ready = false;
     if (gDialog.result == "\x01nodialog") {
         if (gDialog.kind == 1) g.pendingReplace = -1;
-        g.errorMessage = gDialog.kind == 1
+        g.errorMessage = gDialog.kind == 1 || gDialog.kind >= 10
                              ? L"No file chooser found (zenity or kdialog). Drag an image onto the window instead."
                              : L"No folder chooser found. Install zenity or kdialog to pick a folder.";
         return;
@@ -40,6 +40,7 @@ static void pollDialog() {
         return;
     }
     if (gDialog.kind == 1) loadLogoFrom(widen(gDialog.result));
+    else if (gDialog.kind >= 10 && gDialog.kind < 10 + kCornerCount) setCornerLogoFrom(gDialog.kind - 10, widen(gDialog.result));
     else if (gDialog.kind == 2) g.settings.recordFolder = widen(gDialog.result);
     else if (gDialog.kind == 3) {
         g.settings.milkFolder = widen(gDialog.result);

@@ -65,6 +65,8 @@ struct TopToolbar: View {
                 section("Logos and text") {
                     itemsEditor
                     Toggle("Show logos", isOn: $settings.showLogo)
+                    Divider()
+                    cornersEditor
                 }
 
                 section("Style") {
@@ -222,6 +224,52 @@ struct TopToolbar: View {
                                   : "That's the most: 4 at once. Remove one to add another.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Corner logos: per corner, a switch, its picture and its own Size.
+    private var cornersEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Corner logos").font(.caption.bold())
+            Text("Still pictures (a venue, sponsors) that stay put in the corners.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(0..<OverlayLayout.cornerCount, id: \.self) { c in
+                let corner = model.corners[c]
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Toggle(OverlayLayout.cornerNames[c],
+                               isOn: Binding(get: { corner.on }, set: { model.setCornerOn(c, $0) }))
+                            .font(.caption)
+                            .frame(width: 112, alignment: .leading)
+                        Text(corner.file.isEmpty ? "No picture" : corner.name)
+                            .font(.caption).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(corner.file.isEmpty ? .secondary : .primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .help(corner.name)
+                        Button(corner.file.isEmpty ? "Choose…" : "Replace…") { model.chooseCornerLogo(c) }
+                            .font(.caption)
+                        if !corner.file.isEmpty {
+                            Button { model.removeCornerLogo(c) } label: { Image(systemName: "xmark.circle.fill") }
+                                .help("Remove")
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    if !corner.file.isEmpty {
+                        Fader("Size", value: Binding(get: { corner.size }, set: { model.setCornerSize(c, $0) }),
+                              range: Double(OverlayLayout.cornerSizeRange.lowerBound)...Double(OverlayLayout.cornerSizeRange.upperBound),
+                              format: { String(format: "%.0f%%", $0 * 100) })
+                            .padding(.leading, 18)
+                            .help("Its longer side, as a share of the screen's height. The gap to the edges stays the same at every size.")
+                        Button("Remove background…") { model.clearCornerBackground(c) }
+                            .font(.caption)
+                            .buttonStyle(.borderless)
+                            .padding(.leading, 18)
+                            .disabled(model.backgroundPrompt != nil)
+                            .help("Make a plain-colored background transparent. You see it before you keep it.")
+                    }
+                }
+            }
         }
     }
 
@@ -674,6 +722,10 @@ struct TopToolbar: View {
             }
             Toggle("Logo trails (feeds into the visuals)", isOn: $settings.logoTrails)
             Toggle("Show logos", isOn: $settings.showLogo)
+            if withItems {
+                Divider()
+                cornersEditor
+            }
         }
     }
 

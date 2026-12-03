@@ -70,6 +70,24 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var itemTextures: [MTLTexture] = []
     /// Each item's own Size (a multiplier on the Logo panel's Size), parallel to itemTextures.
     var itemScales: [Float] = []
+    /// Corner logos (top left, top right, bottom left, bottom right): still, like a watermark.
+    private var cornerTextures: [MTLTexture?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+    private var cornerKeys: [String] = Array(repeating: "", count: OverlayLayout.cornerCount)
+    var cornerOn: [Bool] = Array(repeating: false, count: OverlayLayout.cornerCount)
+    var cornerSizes: [Float] = Array(repeating: OverlayLayout.cornerSizeDefault, count: OverlayLayout.cornerCount)
+
+    /// A corner's picture; `key` changes whenever the picture does (nil clears the corner).
+    func setCorner(_ c: Int, image: NSImage?, key: String) {
+        guard cornerTextures.indices.contains(c) else { return }
+        guard let image else {
+            cornerTextures[c] = nil
+            cornerKeys[c] = ""
+            return
+        }
+        if cornerKeys[c] == key, cornerTextures[c] != nil { return }
+        cornerTextures[c] = LogoTexture.make(from: image, device: device, queue: queue)
+        cornerKeys[c] = key
+    }
     /// Textures by item key, so editing one text item doesn't reload every image.
     private var textureCache: [String: MTLTexture] = [:]
     private var placeholderTexture: MTLTexture?
@@ -467,6 +485,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         let layersOn = layerAmounts.any
         let itemLayersNow = itemLayers
+        let cornerTexNow = cornerTextures, cornerOnNow = cornerOn, cornerSizeNow = cornerSizes
         /// Draws one item: whole, or shape by shape when logo layers are on.
         func drawItem(_ enc: MTLRenderCommandEncoder, _ i: Int, _ u: LogoUniforms, _ logo: MTLTexture) {
             if layersOn, i < itemLayersNow.count, let layers = itemLayersNow[i] {
@@ -623,8 +642,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
 
-            guard settings.showLogo else { return }
-            for (i, logo) in textures.enumerated() {
+            for (i, logo) in textures.enumerated() where settings.showLogo {
                 // Glow: a larger, heavily mip-blurred, tinted copy added underneath.
                 let glow = Float(settings.glow)
                 if glow > 0.01 {
@@ -643,6 +661,24 @@ final class Renderer: NSObject, MTKViewDelegate {
                 lu.tintAmount = Float(settings.logoTint)
                 enc.setRenderPipelineState(logoPipeline)
                 drawItem(enc, i, lu, logo)
+            }
+
+            // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
+            for c in 0..<OverlayLayout.cornerCount where cornerOnNow[c] {
+                guard let tex = cornerTexNow[c] else { continue }
+                let r = OverlayLayout.cornerRect(corner: c, aspect: aspect,
+                                                 imageAspect: Float(tex.width) / Float(max(tex.height, 1)),
+                                                 size: cornerSizeNow[c])
+                var cu = LogoUniforms()
+                cu.cx = r.cx; cu.cy = r.cy; cu.hx = r.hx; cu.hy = r.hy
+                cu.aspect = aspect
+                cu.opacity = 1
+                cu.tintAmount = 0
+                enc.setRenderPipelineState(logoPipeline)
+                enc.setVertexBytes(&cu, length: MemoryLayout<LogoUniforms>.stride, index: 0)
+                enc.setFragmentBytes(&cu, length: MemoryLayout<LogoUniforms>.stride, index: 0)
+                enc.setFragmentTexture(tex, index: 0)
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
         }
         if let enc = cb.makeRenderCommandEncoder(descriptor: srp) {

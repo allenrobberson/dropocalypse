@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.8.0
+- 🏷 **Corner logos** (venue, sponsors, watermark). Top left, top right, bottom left and bottom right each have a switch, their own picture (a private copy, like other logos) and their own **Size**: the longer side as a share of the frame's height, 4% to 60%. The outer edges always sit the same distance from the frame's edges, whatever the size, and a corner logo never grows past a quarter of the frame. Drawn last, untinted and without motion, so they sit on top like a watermark and appear in recordings. **Remove background…** (and the automatic offer for pictures with a solid background) uses the same transparent-background tool as the other logos. Shared layout math in `cornerRect` (C++ core and `OverlayLayout`), with tests. Mac, Windows and Linux; not on the phone remote yet.
+
 ## 1.7.0
 - 📏 **A Size slider for each logo and text item.** Under every item in the Logo menu (and the detached controls), from 25% to 300%. It multiplies the Logo panel's Size, now labelled **Size (all)**. The row (or column, in Portrait) is shared out by these sizes, so a bigger item also gets a wider slot instead of being squeezed by its neighbors; equal sizes give the same layout as before. Saved with each item. The phone remote shows the same slider under each item. Mac, Windows and Linux.
 

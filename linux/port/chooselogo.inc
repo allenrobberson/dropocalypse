@@ -12,3 +12,13 @@ static void chooseLogo() {
               {"kdialog", "--title", title, "--getopenfilename", homeDir(),
                "Images (*.png *.jpg *.jpeg *.gif *.bmp *.tga)"});
 }
+
+static void chooseCornerLogo(int c) {
+    const std::string title = std::string("Choose the ") + cornerName(c) + " corner logo";
+    runDialog(10 + c,
+              {"zenity", "--file-selection", "--title=" + title,
+               "--file-filter=Images | *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.bmp *.BMP *.tga *.TGA",
+               "--file-filter=All files | *"},
+              {"kdialog", "--title", title, "--getopenfilename", homeDir(),
+               "Images (*.png *.jpg *.jpeg *.gif *.bmp *.tga)"});
+}
