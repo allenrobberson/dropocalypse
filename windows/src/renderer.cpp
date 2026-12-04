@@ -1463,7 +1463,7 @@ bool Renderer::init(ID3D11Device* device, ID3D11DeviceContext* ctx, std::wstring
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
     if (FAILED(device_->CreateInputLayout(layout, 2, b->GetBufferPointer(), b->GetBufferSize(), &geomLayout_))) {
-        error = "CreateInputLayout failed for vs_geom";
+        error = L"CreateInputLayout failed for vs_geom";
         return false;
     }
     if (!compile("vs_signal", "vs_5_0", b, error)) return false;
