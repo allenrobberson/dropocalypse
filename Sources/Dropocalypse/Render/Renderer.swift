@@ -49,25 +49,34 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var geomPipeline: MTLRenderPipelineState!
     private var geomOverPipeline: MTLRenderPipelineState!
     private var presentPipeline: MTLRenderPipelineState!
-    private var blitPipeline: MTLRenderPipelineState!
     private var logoPipeline: MTLRenderPipelineState!
     private var logoGlowPipeline: MTLRenderPipelineState!
+    private var logoInstancedGlowPipeline: MTLRenderPipelineState!
     private var logoTrailPipeline: MTLRenderPipelineState!
     private var signalPipeline: MTLRenderPipelineState!
 
     private var feedback: [MTLTexture] = []
     private var feedbackIndex = 0
     private let feedbackFormat: MTLPixelFormat = .rgba16Float
+    private let feedbackPassDesc = MTLRenderPassDescriptor()
+    private let recordPassDesc = MTLRenderPassDescriptor()
 
     private static let maxVertices = 96_000
     private static let additiveCapacity = 52_000 // the rest is for the alpha-blended "over" batch
+    private static let maxKineticInstances = KineticText.rows * 40
     private var vertexBuffers: [MTLBuffer] = []
+    private var kineticBuffers: [MTLBuffer] = []
     private var bufferIndex = 0
     private let inflight = DispatchSemaphore(value: 3)
 
     /// Logos and text items, left to right (top to bottom in portrait). Never empty: with no
     /// items it holds the "YOUR LOGO" placeholder.
     private var itemTextures: [MTLTexture] = []
+    /// Cache keys parallel to itemTextures (empty string for placeholder), used for lazy layer splits.
+    private var itemKeys: [String] = []
+    /// Reusable per-frame scratch buffers to avoid heap allocations in draw(in:).
+    private var itemsScratch: [LogoUniforms] = []
+    private var weightsScratch: [Float] = []
     /// Each item's own Size (a multiplier on the Logo panel's Size), parallel to itemTextures.
     var itemScales: [Float] = []
     /// Corner logos (top left, top right, bottom left, bottom right): still, like a watermark.
@@ -166,10 +175,18 @@ final class Renderer: NSObject, MTKViewDelegate {
                                          options: .storageModeShared) {
                 vertexBuffers.append(b)
             }
+            if let kb = device.makeBuffer(length: Self.maxKineticInstances * MemoryLayout<LogoUniforms>.stride,
+                                          options: .storageModeShared) {
+                kineticBuffers.append(kb)
+            }
         }
+        itemsScratch.reserveCapacity(OverlayLayout.maxItems)
+        weightsScratch.reserveCapacity(OverlayLayout.maxItems)
 
-        placeholderTexture = LogoTexture.placeholder(device: device)
+        placeholderTexture = LogoTexture.placeholder(device: device, queue: queue)
         itemTextures = placeholderTexture.map { [$0] } ?? []
+        itemKeys = placeholderTexture != nil ? [""] : []
+        itemLayers = placeholderTexture != nil ? [nil] : []
     }
 
     // MARK: Logos and text
@@ -190,6 +207,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// The items to show, in order (up to OverlayLayout.maxItems). An empty list shows the placeholder.
     func setItems(_ sources: [ItemSource]) {
         var textures: [MTLTexture] = []
+        var keys: [String] = []
         var cache: [String: MTLTexture] = [:]
         for source in sources.prefix(OverlayLayout.maxItems) {
             let key = source.cacheKey
@@ -203,32 +221,46 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if let tex {
                 textures.append(tex)
+                keys.append(key)
                 cache[key] = tex
             }
         }
         textureCache = cache
-        // Split each item into its shapes once, reusing the split while the item is unchanged.
-        var layers: [ItemLayers?] = []
+        // Prune layer cache to current keys; actual splitting runs lazily only when Logo Layers are enabled.
         var newLayerCache: [String: ItemLayers] = [:]
-        for source in sources.prefix(OverlayLayout.maxItems) {
-            let key = source.cacheKey
-            guard let tex = cache[key] else { continue }
-            if let known = layerCache[key] ?? newLayerCache[key] {
+        var layers: [ItemLayers?] = []
+        for key in keys {
+            if let known = layerCache[key] {
                 newLayerCache[key] = known
                 layers.append(known.textures.count > 1 ? known : nil)
-                continue
+            } else {
+                layers.append(nil)
             }
-            let made = makeLayers(tex)
-            newLayerCache[key] = made
-            layers.append(made.textures.count > 1 ? made : nil)
         }
         layerCache = newLayerCache
         if textures.isEmpty, let placeholder = placeholderTexture {
             textures = [placeholder]
+            keys = [""]
             layers = [nil]
         }
         itemTextures = textures
+        itemKeys = keys
         itemLayers = layers
+    }
+
+    /// Lazily splits any items not yet split, only called when Logo Layers are turned on.
+    private func ensureItemLayers() {
+        for i in 0..<itemTextures.count {
+            let key = i < itemKeys.count ? itemKeys[i] : ""
+            guard !key.isEmpty else { continue }
+            if let known = layerCache[key] {
+                itemLayers[i] = known.textures.count > 1 ? known : nil
+                continue
+            }
+            let made = makeLayers(itemTextures[i])
+            layerCache[key] = made
+            itemLayers[i] = made.textures.count > 1 ? made : nil
+        }
     }
 
     /// Reads an item's pixels back (its texture is CPU-visible) and makes a texture per shape.
@@ -242,12 +274,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         let split = LogoLayers.split(rgba, width: w, height: h)
         guard split.layers.count > 1 else { return result }
+        let storage: MTLStorageMode = device.hasUnifiedMemory ? .shared : .managed
         for l in 0..<split.layers.count {
             let piece = split.extractLayer(rgba, l)
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: piece.width,
                                                              height: piece.height, mipmapped: true)
             d.usage = [.shaderRead]
-            d.storageMode = .managed
+            d.storageMode = storage
             guard let lt = device.makeTexture(descriptor: d) else { return ItemLayers() }
             piece.pixels.withUnsafeBytes { buf in
                 lt.replace(region: MTLRegionMake2D(0, 0, piece.width, piece.height), mipmapLevel: 0,
@@ -262,7 +295,6 @@ final class Renderer: NSObject, MTKViewDelegate {
             for lt in result.textures { blit.generateMipmaps(for: lt) }
             blit.endEncoding()
             cb.commit()
-            cb.waitUntilCompleted()
         }
         return result
     }
@@ -314,8 +346,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         geomOverPipeline = try make("vs_geom", "fs_geom", feedbackFormat, .premultiplied)
         logoTrailPipeline = try make("vs_logo", "fs_logo", feedbackFormat, .premultiplied)
         presentPipeline = try make("vs_fullscreen", "fs_present", pixelFormat, .none)
-        blitPipeline = try make("vs_fullscreen", "fs_blit", .bgra8Unorm, .none)
         logoGlowPipeline = try make("vs_logo", "fs_logo", pixelFormat, .additive)
+        logoInstancedGlowPipeline = try make("vs_logo_instanced", "fs_logo_instanced", pixelFormat, .additive)
         logoPipeline = try make("vs_logo", "fs_logo", pixelFormat, .premultiplied)
         signalPipeline = try make("vs_signal", "fs_geom", feedbackFormat, .additive)
     }
@@ -370,9 +402,9 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         inflight.wait()
 
-        // Timing.
+        // Timing (clamped so hitches/sleep never invert particle damping).
         let now = CACurrentMediaTime()
-        let dt = Float(now - lastTime)
+        let dt = min(max(Float(now - lastTime), 0), 0.05)
         lastTime = now
         let t = Float(now - startTime)
 
@@ -387,7 +419,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             spectrumRate = rate
             spectrum.configure(sampleRate: rate)
         }
-        spectrum.update(from: analysis)
+        spectrum.update(from: analysis, dt: dt)
 
         updateScene(now: now, dt: dt, audio: audio)
         let scene = blendedScene()
@@ -455,15 +487,20 @@ final class Renderer: NSObject, MTKViewDelegate {
                                          wobble: Float(settings.wobble))
         let color = hsv(scene.baseHue + t * scene.hueSpeed + 0.5, 0.8, 1)
         let textures = itemTextures
-        var items: [LogoUniforms] = []
+        itemsScratch.removeAll(keepingCapacity: true)
         var firstRadius: Float = 0
         let layerAmounts = settings.layerAmounts
+        let layersOn = layerAmounts.any
+        if layersOn { ensureItemLayers() }
         let scales = itemScales
-        let weights: [Float] = textures.indices.map { $0 < scales.count ? scales[$0] : 1 }
+        weightsScratch.removeAll(keepingCapacity: true)
+        for i in 0..<textures.count {
+            weightsScratch.append(i < scales.count ? scales[i] : 1)
+        }
         for (i, tex) in textures.enumerated() {
-            let slot = OverlayLayout.slot(index: i, count: textures.count, aspect: aspect, weights: weights)
+            let slot = OverlayLayout.slot(index: i, count: textures.count, aspect: aspect, weights: weightsScratch)
             let ext = OverlayLayout.extent(imageAspect: Float(tex.width) / Float(max(tex.height, 1)),
-                                           size: Float(settings.logoSize) * OverlayLayout.clampItemScale(weights[i]),
+                                           size: Float(settings.logoSize) * OverlayLayout.clampItemScale(weightsScratch[i]),
                                            slot: slot)
             let pose = motions[i].update(dt: dt, audio: audio, amounts: amounts,
                                          variant: OverlayLayout.motionVariant(i))
@@ -475,7 +512,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             lu.rotation = pose.rotation
             lu.aspect = aspect
             lu.r = color.0; lu.g = color.1; lu.b = color.2
-            items.append(lu)
+            itemsScratch.append(lu)
             if i == 0 { firstRadius = max(ext.halfW, ext.halfH) * 0.9 }
             if i < itemLayers.count, let layers = itemLayers[i] {
                 layers.motion.update(dt: dt, amounts: layerAmounts, nx: layers.nx, ny: layers.ny,
@@ -483,7 +520,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                      beatCount: audio.beatCount, beatStrength: audio.beatStrength)
             }
         }
-        let layersOn = layerAmounts.any
+        let items = itemsScratch
         let itemLayersNow = itemLayers
         let cornerTexNow = cornerTextures, cornerOnNow = cornerOn, cornerSizeNow = cornerSizes
         /// Draws one item: whole, or shape by shape when logo layers are on.
@@ -510,162 +547,186 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         let firstCenter = items.first.map { SIMD2($0.cx, $0.cy) } ?? SIMD2<Float>(0, 0)
 
+        // Acquire screen drawable and/or recording frame up front so an occluded window can still
+        // record, and an occluded non-recording window skips GPU work cleanly.
+        let drawable = view.currentDrawable
+        let screenPassDesc = drawable != nil ? view.currentRenderPassDescriptor : nil
+        let recordFrame = model.recorder?.nextFrameTarget(now: now)
+        guard (drawable != nil && screenPassDesc != nil) || recordFrame != nil else {
+            inflight.signal()
+            return
+        }
+
         guard let cb = queue.makeCommandBuffer() else { inflight.signal(); return }
         let sem = inflight
         cb.addCompletedHandler { _ in sem.signal() }
 
+        let slotIndex = bufferIndex
+        bufferIndex = (bufferIndex + 1) % vertexBuffers.count
+
         // ---- Pass 1+2: warp previous frame, then draw new shapes on top.
-        let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = dst
-        rp.colorAttachments[0].loadAction = .dontCare
-        rp.colorAttachments[0].storeAction = .store
+        // Skipped completely when MilkDrop is at full opacity (the feedback texture isn't sampled).
+        let runFeedbackPass = milkMix < 0.999
+        if runFeedbackPass {
+            feedbackPassDesc.colorAttachments[0].texture = dst
+            feedbackPassDesc.colorAttachments[0].loadAction = .dontCare
+            feedbackPassDesc.colorAttachments[0].storeAction = .store
 
-        if let enc = cb.makeRenderCommandEncoder(descriptor: rp) {
-            // Frame-rate independent feedback: tuned for 60 fps, scaled for others.
-            let frames = max(0.25, min(4, dt * 60))
-            var wu = WarpUniforms()
-            wu.aspect = aspect
-            wu.time = t
-            wu.zoom = pow(scene.zoom + scene.zoomBass * audio.bass, frames)
-            let rotation = (scene.rotation + scene.rotationBass * audio.bass) * frames
-            wu.rotCos = cos(rotation)
-            wu.rotSin = sin(rotation)
-            wu.warpAmount = scene.warpAmount * (1 + audio.mid * 0.8)
-            wu.warpScale = scene.warpScale
-            wu.warpSpeed = scene.warpSpeed
-            wu.decay = pow(scene.decay, frames)
-            wu.driftX = scene.driftX * frames
-            wu.driftY = scene.driftY * frames
-            wu.kaleido = scene.kaleido
-            wu.mirror = scene.mirror
-            wu.generative = scene.generative
-            wu.chrome = scene.chrome
-            wu.chromeHue = scene.baseHue + t * scene.hueSpeed
-            let hueShift = scene.hueShift * frames
-            wu.hueCos = cos(hueShift)
-            wu.hueSin = sin(hueShift)
-            wu.plasma = scene.plasma
-            wu.bass = audio.bass
-            wu.mid = audio.mid
-            wu.treble = audio.treble
-            wu.texelX = 1 / Float(src.width)
-            wu.texelY = 1 / Float(src.height)
+            if let enc = cb.makeRenderCommandEncoder(descriptor: feedbackPassDesc) {
+                // Frame-rate independent feedback: tuned for 60 fps, scaled for others.
+                let frames = max(0.25, min(4, dt * 60))
+                var wu = WarpUniforms()
+                wu.aspect = aspect
+                wu.time = t
+                wu.zoom = pow(scene.zoom + scene.zoomBass * audio.bass, frames)
+                let rotation = (scene.rotation + scene.rotationBass * audio.bass) * frames
+                wu.rotCos = cos(rotation)
+                wu.rotSin = sin(rotation)
+                wu.warpAmount = scene.warpAmount * (1 + audio.mid * 0.8)
+                wu.warpScale = scene.warpScale
+                wu.warpSpeed = scene.warpSpeed
+                wu.decay = pow(scene.decay, frames)
+                wu.driftX = scene.driftX * frames
+                wu.driftY = scene.driftY * frames
+                wu.kaleido = scene.kaleido
+                wu.mirror = scene.mirror
+                wu.generative = scene.generative
+                wu.chrome = scene.chrome
+                wu.chromeHue = scene.baseHue + t * scene.hueSpeed
+                let hueShift = scene.hueShift * frames
+                wu.hueCos = cos(hueShift)
+                wu.hueSin = sin(hueShift)
+                wu.plasma = scene.plasma
+                wu.bass = audio.bass
+                wu.mid = audio.mid
+                wu.treble = audio.treble
+                wu.texelX = 1 / Float(src.width)
+                wu.texelY = 1 / Float(src.height)
 
-            enc.setRenderPipelineState(warpPipeline)
-            enc.setFragmentTexture(src, index: 0)
-            enc.setFragmentBytes(&wu, length: MemoryLayout<WarpUniforms>.stride, index: 0)
-            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                enc.setRenderPipelineState(warpPipeline)
+                enc.setFragmentTexture(src, index: 0)
+                enc.setFragmentBytes(&wu, length: MemoryLayout<WarpUniforms>.stride, index: 0)
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
-            // Shapes: solid "over" shapes first, then glowing additive ones.
-            let vb = vertexBuffers[bufferIndex]
-            bufferIndex = (bufferIndex + 1) % vertexBuffers.count
-            var builder = GeometryBuilder(buffer: vb, capacity: Self.additiveCapacity, aspect: aspect)
-            var overBuilder = GeometryBuilder(buffer: vb, start: Self.additiveCapacity,
-                                              capacity: Self.maxVertices - Self.additiveCapacity, aspect: aspect)
-            // Styles built around the logo (Bass Ring, Particle Storm, Lightning) follow the first item.
-            let logoRadius = settings.showLogo ? firstRadius : 0
-            WaveDrawer.draw(scene: scene, audio: audio, spectrum: spectrum, time: t, dt: dt,
-                            logoCenter: firstCenter, logoRadius: logoRadius, fx: fx,
-                            into: &builder, over: &overBuilder)
-            enc.setVertexBuffer(vb, offset: 0, index: 0)
-            if overBuilder.count > 0 {
-                enc.setRenderPipelineState(geomOverPipeline)
-                enc.drawPrimitives(type: .triangle, vertexStart: Self.additiveCapacity, vertexCount: overBuilder.count)
+                // Shapes: solid "over" shapes first, then glowing additive ones.
+                let vb = vertexBuffers[slotIndex]
+                var builder = GeometryBuilder(buffer: vb, capacity: Self.additiveCapacity, aspect: aspect)
+                var overBuilder = GeometryBuilder(buffer: vb, start: Self.additiveCapacity,
+                                                  capacity: Self.maxVertices - Self.additiveCapacity, aspect: aspect)
+                // Styles built around the logo (Bass Ring, Particle Storm, Lightning) follow the first item.
+                let logoRadius = settings.showLogo ? firstRadius : 0
+                WaveDrawer.draw(scene: scene, audio: audio, spectrum: spectrum, time: t, dt: dt,
+                                logoCenter: firstCenter, logoRadius: logoRadius, fx: fx,
+                                into: &builder, over: &overBuilder)
+                enc.setVertexBuffer(vb, offset: 0, index: 0)
+                if overBuilder.count > 0 {
+                    enc.setRenderPipelineState(geomOverPipeline)
+                    enc.drawPrimitives(type: .triangle, vertexStart: Self.additiveCapacity, vertexCount: overBuilder.count)
+                }
+                if builder.count > 0 {
+                    enc.setRenderPipelineState(geomPipeline)
+                    enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: builder.count)
+                }
+                drawGpuSignal(enc, scene: scene, audio: audio, time: t, aspect: aspect)
+
+                // Optional logo trail into the feedback buffer, in the same pass (a second pass on
+                // the same texture would make the GPU store and reload it).
+                if settings.showLogo, settings.logoTrails, !textures.isEmpty {
+                    enc.setRenderPipelineState(logoTrailPipeline)
+                    for (i, logo) in textures.enumerated() {
+                        var tu = items[i]
+                        tu.opacity = 0.18
+                        tu.tintAmount = 0.6
+                        drawItem(enc, i, tu, logo)
+                    }
+                }
+                enc.endEncoding()
             }
-            if builder.count > 0 {
-                enc.setRenderPipelineState(geomPipeline)
-                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: builder.count)
-            }
-            drawGpuSignal(enc, scene: scene, audio: audio, time: t, aspect: aspect)
+        }
 
-            // Optional logo trail into the feedback buffer, in the same pass (a second pass on
-            // the same texture would make the GPU store and reload it).
-            if settings.showLogo, settings.logoTrails, !textures.isEmpty {
-                enc.setRenderPipelineState(logoTrailPipeline)
-                for (i, logo) in textures.enumerated() {
-                    var tu = items[i]
-                    tu.opacity = 0.18
-                    tu.tintAmount = 0.6
-                    drawItem(enc, i, tu, logo)
+        // Fill Kinetic Text instances once per frame (reused for both screen and recording passes).
+        var kineticCount = 0
+        let kineticBuf: MTLBuffer? = kineticBuffers.isEmpty ? nil : kineticBuffers[slotIndex % kineticBuffers.count]
+        if kineticMix > 0.001, let first = textures.first, let kb = kineticBuf {
+            let rows = KineticText.layout(time: t, aspect: aspect,
+                                          itemAspect: Float(first.width) / Float(max(first.height, 1)),
+                                          beatCount: audio.beatCount, pulse: glitchPulse, bass: audio.bass)
+            let ptr = kb.contents().bindMemory(to: LogoUniforms.self, capacity: Self.maxKineticInstances)
+            for (r, row) in rows.enumerated() {
+                let rc = hsv(scene.baseHue + t * scene.hueSpeed + Float(r) * 0.07, 0.75, 1)
+                var kc = LogoUniforms()
+                kc.cy = row.y
+                kc.hx = row.hx
+                kc.hy = row.hy
+                kc.aspect = aspect
+                kc.r = rc.0; kc.g = rc.1; kc.b = rc.2
+                kc.tintAmount = 0.85
+                kc.mipBias = 0.5
+                kc.opacity = row.opacity * kineticMix
+                for c in 0..<row.copies where kineticCount < Self.maxKineticInstances {
+                    kc.cx = row.x0 + Float(c) * row.spacing
+                    ptr[kineticCount] = kc
+                    kineticCount += 1
                 }
             }
-            enc.endEncoding()
         }
-
-        // ---- Pass 3: composite to screen.
-        guard let drawable = view.currentDrawable, let srp = view.currentRenderPassDescriptor else {
-            cb.commit()
-            feedbackIndex = 1 - feedbackIndex
-            return
-        }
-        srp.colorAttachments[0].loadAction = .clear
-        srp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 
         // The final picture: feedback image + logo. Drawn to the screen, and again into the
         // recording (at its own resolution) so the screen's drawable never has to be read back.
         // In portrait the viewport is the centered 9:16 frame; the bars stay black.
+        let glowAmount = Float(settings.glow)
+        let logoTintAmount = Float(settings.logoTint)
+        let glowOpacity = glowAmount * (0.35 + min(audio.bass, 1.2) * 0.9)
+        var presentU = PresentUniforms(flash: flash * Float(settings.beatFlash),
+                                       vignette: scene.vignette,
+                                       brightness: Float(settings.brightness), milkMix: milkMix,
+                                       glitch: scene.glitch, glitchTime: fmod(t, 1000), glitchPulse: glitchPulse)
         func composite(_ enc: MTLRenderCommandEncoder) {
-            var pu = PresentUniforms(flash: flash * Float(settings.beatFlash),
-                                     vignette: scene.vignette,
-                                     brightness: Float(settings.brightness), milkMix: milkMix,
-                                     glitch: scene.glitch, glitchTime: fmod(t, 1000), glitchPulse: glitchPulse)
             enc.setRenderPipelineState(presentPipeline)
             enc.setFragmentTexture(dst, index: 0)
             enc.setFragmentTexture(milkTexture ?? dst, index: 1)
-            enc.setFragmentBytes(&pu, length: MemoryLayout<PresentUniforms>.stride, index: 0)
+            enc.setFragmentBytes(&presentU, length: MemoryLayout<PresentUniforms>.stride, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
-            // Kinetic Text: rows of the first logo or text item sliding across, the beat lighting a row.
-            if kineticMix > 0.001, let first = textures.first {
-                let rows = KineticText.layout(time: t, aspect: aspect,
-                                              itemAspect: Float(first.width) / Float(max(first.height, 1)),
-                                              beatCount: audio.beatCount, pulse: glitchPulse, bass: audio.bass)
-                enc.setRenderPipelineState(logoGlowPipeline)
+            // Kinetic Text: all copies in a single instanced draw call.
+            if kineticCount > 0, let first = textures.first, let kb = kineticBuf {
+                enc.setRenderPipelineState(logoInstancedGlowPipeline)
+                enc.setVertexBuffer(kb, offset: 0, index: 0)
                 enc.setFragmentTexture(first, index: 0)
-                for (r, row) in rows.enumerated() {
-                    let rc = hsv(scene.baseHue + t * scene.hueSpeed + Float(r) * 0.07, 0.75, 1)
-                    for c in 0..<row.copies {
-                        var kc = LogoUniforms()
-                        kc.cx = row.x0 + Float(c) * row.spacing
-                        kc.cy = row.y
-                        kc.hx = row.hx
-                        kc.hy = row.hy
-                        kc.aspect = aspect
-                        kc.r = rc.0; kc.g = rc.1; kc.b = rc.2
-                        kc.tintAmount = 0.85
-                        kc.mipBias = 0.5
-                        kc.opacity = row.opacity * kineticMix
-                        enc.setVertexBytes(&kc, length: MemoryLayout<LogoUniforms>.stride, index: 0)
-                        enc.setFragmentBytes(&kc, length: MemoryLayout<LogoUniforms>.stride, index: 0)
-                        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-                    }
-                }
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: kineticCount)
             }
 
-            for (i, logo) in textures.enumerated() where settings.showLogo {
-                // Glow: a larger, heavily mip-blurred, tinted copy added underneath.
-                let glow = Float(settings.glow)
-                if glow > 0.01 {
-                    var gu = items[i]
-                    gu.hx *= 1.18
-                    gu.hy *= 1.18
-                    gu.mipBias = 5
-                    gu.tintAmount = 1
-                    gu.opacity = glow * (0.35 + min(audio.bass, 1.2) * 0.9)
+            if settings.showLogo, !textures.isEmpty {
+                // Batch all glows first, then all solid logos, avoiding pipeline ping-pong.
+                if glowAmount > 0.01 {
                     enc.setRenderPipelineState(logoGlowPipeline)
-                    drawItem(enc, i, gu, logo)
+                    for (i, logo) in textures.enumerated() {
+                        var gu = items[i]
+                        gu.hx *= 1.18
+                        gu.hy *= 1.18
+                        gu.mipBias = 5
+                        gu.tintAmount = 1
+                        gu.opacity = glowOpacity
+                        drawItem(enc, i, gu, logo)
+                    }
                 }
-
-                var lu = items[i]
-                lu.opacity = 1
-                lu.tintAmount = Float(settings.logoTint)
                 enc.setRenderPipelineState(logoPipeline)
-                drawItem(enc, i, lu, logo)
+                for (i, logo) in textures.enumerated() {
+                    var lu = items[i]
+                    lu.opacity = 1
+                    lu.tintAmount = logoTintAmount
+                    drawItem(enc, i, lu, logo)
+                }
             }
 
             // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
+            var boundCornerPipe = settings.showLogo && !textures.isEmpty
             for c in 0..<OverlayLayout.cornerCount where cornerOnNow[c] {
                 guard let tex = cornerTexNow[c] else { continue }
+                if !boundCornerPipe {
+                    enc.setRenderPipelineState(logoPipeline)
+                    boundCornerPipe = true
+                }
                 let r = OverlayLayout.cornerRect(corner: c, aspect: aspect,
                                                  imageAspect: Float(tex.width) / Float(max(tex.height, 1)),
                                                  size: cornerSizeNow[c])
@@ -674,29 +735,34 @@ final class Renderer: NSObject, MTKViewDelegate {
                 cu.aspect = aspect
                 cu.opacity = 1
                 cu.tintAmount = 0
-                enc.setRenderPipelineState(logoPipeline)
                 enc.setVertexBytes(&cu, length: MemoryLayout<LogoUniforms>.stride, index: 0)
                 enc.setFragmentBytes(&cu, length: MemoryLayout<LogoUniforms>.stride, index: 0)
                 enc.setFragmentTexture(tex, index: 0)
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
         }
-        if let enc = cb.makeRenderCommandEncoder(descriptor: srp) {
-            enc.setViewport(MTLViewport(originX: content.x, originY: content.y,
-                                        width: content.width, height: content.height, znear: 0, zfar: 1))
-            composite(enc)
-            enc.endEncoding()
+
+        // ---- Pass 3: composite to screen.
+        if let drawable, let srp = screenPassDesc {
+            srp.colorAttachments[0].loadAction = .clear
+            srp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+            if let enc = cb.makeRenderCommandEncoder(descriptor: srp) {
+                enc.setViewport(MTLViewport(originX: content.x, originY: content.y,
+                                            width: content.width, height: content.height, znear: 0, zfar: 1))
+                composite(enc)
+                enc.endEncoding()
+            }
+            cb.present(drawable)
         }
 
         // Recording: draw the same picture (no toolbar) into the video frame, letterboxed.
-        if let recorder = model.recorder, let frame = recorder.nextFrameTarget(now: now) {
-            let rp = MTLRenderPassDescriptor()
-            rp.colorAttachments[0].texture = frame.texture
-            rp.colorAttachments[0].loadAction = .clear
-            rp.colorAttachments[0].storeAction = .store
-            rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-            if let enc = cb.makeRenderCommandEncoder(descriptor: rp) {
-                let tw = Double(recorder.width), th = Double(recorder.height)
+        if let recorder = model.recorder, let frame = recordFrame {
+            recordPassDesc.colorAttachments[0].texture = frame.texture
+            recordPassDesc.colorAttachments[0].loadAction = .clear
+            recordPassDesc.colorAttachments[0].storeAction = .store
+            recordPassDesc.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+            if let enc = cb.makeRenderCommandEncoder(descriptor: recordPassDesc) {
+                let tw = Double(frame.width), th = Double(frame.height)
                 let sa = content.aspect, ta = tw / th
                 let vw = sa > ta ? tw : th * sa
                 let vh = sa > ta ? tw / sa : th
@@ -708,9 +774,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
 
-        cb.present(drawable)
         cb.commit()
-        feedbackIndex = 1 - feedbackIndex
+        if runFeedbackPass { feedbackIndex = 1 - feedbackIndex }
     }
 
     // MARK: GPU waveforms
@@ -743,6 +808,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         let sampleBytes = Self.signalSampleCount * MemoryLayout<Float>.stride
+        enc.setRenderPipelineState(pipeline)
+        signalScratch.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: sampleBytes, index: 1) }
 
         let bass = min(audio.bass, 1.4)
         let width = 0.0065 * scene.thickness * (1 + bass * 0.6)
@@ -766,9 +833,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             cb.mode = mode
             cb.count = Int32(count)
             cb.closed = closed ? 1 : 0
-            enc.setRenderPipelineState(pipeline)
             enc.setVertexBytes(&cb, length: MemoryLayout<SignalUniforms>.stride, index: 0)
-            signalScratch.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: sampleBytes, index: 1) }
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: n)
         }
 

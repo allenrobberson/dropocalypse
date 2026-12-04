@@ -1535,7 +1535,7 @@ bool Renderer::init(std::wstring& error) {
     start_ = last_ = std::chrono::steady_clock::now();
     current_ = previous_ = allScenes()[0];
     setItems({});
-    return glGetError() == GL_NO_ERROR || true;
+    return progWarp_ && progGeom_ && progPresent_ && progLogo_ && progSignal_;
 }
 
 void Renderer::setCorner(int corner, const LogoImage* img) {
@@ -1998,19 +1998,26 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
 
     drawGpuSignal(scene, audio, t, aspect);
 
-    auto drawLogo = [&](const LogoCB& data, Blend blend, GLuint tex) {
-        updateUBO(uboLogo_, data);
+    GLuint boundLogoTex = 0;
+    auto beginLogoPass = [&](Blend blend) {
         glUseProgram(progLogo_);
         glBindVertexArray(emptyVao_);
-        glBindTexture(GL_TEXTURE_2D, tex);
         setBlend(blend);
+        boundLogoTex = 0;
+    };
+    auto drawLogoQuad = [&](const LogoCB& data, GLuint tex) {
+        updateUBO(uboLogo_, data);
+        if (tex != boundLogoTex) {
+            glBindTexture(GL_TEXTURE_2D, tex);
+            boundLogoTex = tex;
+        }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     };
-    // One item: whole, or shape by shape when logo layers are on.
-    auto drawItem = [&](int i, const LogoCB& data, Blend blend) {
+    // One item: whole, or shape by shape when logo layers are on (caller must call beginLogoPass).
+    auto drawItem = [&](int i, const LogoCB& data) {
         const ItemLayers& il = layers_[i];
         if (!st.layers.any() || il.tex.size() < 2) {
-            drawLogo(data, blend, logoTex_[i]);
+            drawLogoQuad(data, logoTex_[i]);
             return;
         }
         for (size_t l = 0; l < il.tex.size(); ++l) {
@@ -2018,17 +2025,18 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
                                     il.v1[l], il.motion.pose(l));
             LogoCB lc = data;
             lc.cx = q.cx; lc.cy = q.cy; lc.hx = q.hx; lc.hy = q.hy; lc.rotation = q.rotation;
-            drawLogo(lc, blend, il.tex[l]);
+            drawLogoQuad(lc, il.tex[l]);
         }
     };
 
     if (st.showLogo && st.logoTrails) {
+        beginLogoPass(BlendPremul);
         for (int i = 0; i < items; ++i) {
             if (!logoTex_[i]) continue;
             LogoCB tu = lus[i];
             tu.opacity = 0.18f;
             tu.tintAmount = 0.6f;
-            drawItem(i, tu, BlendPremul);
+            drawItem(i, tu);
         }
     }
 
@@ -2063,56 +2071,74 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); // border again for the warp
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
 
-    // ---- Kinetic Text: rows of the first logo or text item sliding across, the beat lighting a row ----
-    if (kineticMix > 0.001f && logoTex_[0]) {
-        KineticRow rows[kKineticRows];
-        const int rowCount = kineticRows(rows, t, aspect, logoAspect_[0], audio.beatCount, glitchPulse_, audio.bass);
-        for (int r = 0; r < rowCount; ++r) {
-            const KineticRow& row = rows[r];
-            Rgb rc = hsv(scene.baseHue + t * scene.hueSpeed + r * 0.07f, 0.75f, 1);
-            for (int c = 0; c < row.copies; ++c) {
-                LogoCB kc{};
-                kc.cx = row.x0 + c * row.spacing;
-                kc.cy = row.y;
-                kc.hx = row.hx;
-                kc.hy = row.hy;
-                kc.aspect = aspect;
-                kc.r = rc.r; kc.g = rc.g; kc.b = rc.b;
-                kc.tintAmount = 0.85f;
-                kc.mipBias = 0.5f;
-                kc.opacity = row.opacity * kineticMix;
-                drawLogo(kc, BlendAdd, logoTex_[0]);
+    // ---- Kinetic Text & Logo Glows (batched additive pass) ----
+    const bool hasKinetic = kineticMix > 0.001f && logoTex_[0];
+    const bool hasGlow = st.showLogo && st.glow > 0.01f;
+    if (hasKinetic || hasGlow) {
+        beginLogoPass(BlendAdd);
+        if (hasKinetic) {
+            KineticRow rows[kKineticRows];
+            const int rowCount = kineticRows(rows, t, aspect, logoAspect_[0], audio.beatCount, glitchPulse_, audio.bass);
+            for (int r = 0; r < rowCount; ++r) {
+                const KineticRow& row = rows[r];
+                Rgb rc = hsv(scene.baseHue + t * scene.hueSpeed + r * 0.07f, 0.75f, 1);
+                for (int c = 0; c < row.copies; ++c) {
+                    LogoCB kc{};
+                    kc.cx = row.x0 + c * row.spacing;
+                    kc.cy = row.y;
+                    kc.hx = row.hx;
+                    kc.hy = row.hy;
+                    kc.aspect = aspect;
+                    kc.r = rc.r; kc.g = rc.g; kc.b = rc.b;
+                    kc.tintAmount = 0.85f;
+                    kc.mipBias = 0.5f;
+                    kc.opacity = row.opacity * kineticMix;
+                    drawLogoQuad(kc, logoTex_[0]);
+                }
+            }
+        }
+        if (hasGlow) {
+            const float glowOp = st.glow * (0.35f + std::min(audio.bass, 1.2f) * 0.9f);
+            for (int i = 0; i < items; ++i) {
+                if (!logoTex_[i]) continue;
+                LogoCB gu = lus[i];
+                gu.hx *= 1.18f;
+                gu.hy *= 1.18f;
+                gu.mipBias = 5;
+                gu.tintAmount = 1;
+                gu.opacity = glowOp;
+                drawItem(i, gu);
             }
         }
     }
 
+    bool premulStarted = false;
+    auto ensurePremulLogo = [&]() {
+        if (!premulStarted) {
+            beginLogoPass(BlendPremul);
+            premulStarted = true;
+        }
+    };
     for (int i = 0; st.showLogo && i < items; ++i) {
         if (!logoTex_[i]) continue;
+        ensurePremulLogo();
         LogoCB& lu = lus[i];
-        if (st.glow > 0.01f) {
-            LogoCB gu = lu;
-            gu.hx *= 1.18f;
-            gu.hy *= 1.18f;
-            gu.mipBias = 5;
-            gu.tintAmount = 1;
-            gu.opacity = st.glow * (0.35f + std::min(audio.bass, 1.2f) * 0.9f);
-            drawItem(i, gu, BlendAdd);
-        }
         lu.opacity = 1;
         lu.tintAmount = st.logoTint;
-        drawItem(i, lu, BlendPremul);
+        drawItem(i, lu);
     }
 
     // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
     for (int c = 0; c < kCornerCount; ++c) {
         if (!st.cornerOn[c] || !cornerTex_[c]) continue;
+        ensurePremulLogo();
         const CornerRect r = cornerRect(c, aspect, cornerAspect_[c], st.cornerSize[c]);
         LogoCB cu{};
         cu.cx = r.cx; cu.cy = r.cy; cu.hx = r.hx; cu.hy = r.hy;
         cu.aspect = aspect;
         cu.opacity = 1;
         cu.r = cu.g = cu.b = 1;
-        drawLogo(cu, BlendPremul, cornerTex_[c]);
+        drawLogoQuad(cu, cornerTex_[c]);
     }
 
     setBlend(BlendNone);

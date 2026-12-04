@@ -1,16 +1,16 @@
 import AVFoundation
 import CoreVideo
 import DropocalypseCore
+import DropoRemote
 import Metal
-import os
 import QuartzCore
 
 /// Records the visuals (without the toolbar) and the music to an MP4 (H.264 + AAC).
 ///
 /// Video: the renderer draws the finished frame, letterboxed, into a pixel buffer from the
 /// writer's pool (a Metal texture backed by the same memory), and appends it when the GPU is done.
-/// Audio: the capture callback hands over stereo float samples, which are appended as LPCM and
-/// encoded to AAC by AVAssetWriter. Silence fills gaps so audio and video stay in sync.
+/// Audio: the capture callback hands over stereo float samples through a lock-free SPSC ring,
+/// which a background queue drains as LPCM and encodes to AAC via AVAssetWriter.
 final class Recorder: @unchecked Sendable {
     enum Quality: Int, CaseIterable, Identifiable {
         case p720 = 0, p1080 = 1, p2160 = 2
@@ -22,36 +22,66 @@ final class Recorder: @unchecked Sendable {
         var detail: String { "\(label)  (\(size.width) × \(size.height), \(fps) fps)" }
     }
 
+    /// Encapsulates one recording's AVAssetWriter state so late GPU/audio callbacks from an old
+    /// session can never touch a finished writer or collide with a newly started recording.
+    final class Session: @unchecked Sendable {
+        let writer: AVAssetWriter
+        let videoInput: AVAssetWriterInput
+        let audioInput: AVAssetWriterInput
+        let adaptor: AVAssetWriterInputPixelBufferAdaptor
+        let textureCache: CVMetalTextureCache?
+        let url: URL
+        let width: Int
+        let height: Int
+        let fps: Int
+        var finished = false   // mutated only on writeQueue
+
+        init(writer: AVAssetWriter, videoInput: AVAssetWriterInput, audioInput: AVAssetWriterInput,
+             adaptor: AVAssetWriterInputPixelBufferAdaptor, textureCache: CVMetalTextureCache?,
+             url: URL, width: Int, height: Int, fps: Int) {
+            self.writer = writer
+            self.videoInput = videoInput
+            self.audioInput = audioInput
+            self.adaptor = adaptor
+            self.textureCache = textureCache
+            self.url = url
+            self.width = width
+            self.height = height
+            self.fps = fps
+        }
+    }
+
     private let lock = NSLock()
     private let writeQueue = DispatchQueue(label: "Dropocalypse.recorder")
-    private var writer: AVAssetWriter?
-    private var videoInput: AVAssetWriterInput?
-    private var audioInput: AVAssetWriterInput?
-    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var textureCache: CVMetalTextureCache?
-    private(set) var url: URL?
+    private var session: Session?
     private var active = false
     private var startTime: CFTimeInterval = 0
     private var nextSlot: Double = 0   // time of the next video frame on a fixed fps grid
-    private var fps = 60
-    private(set) var width = 1920
-    private(set) var height = 1080
+    private var inFlightVideo = 0
+    private var _width = 1920
+    private var _height = 1080
+    private var _url: URL?
 
-    // Audio bookkeeping (on the audio thread, under `lock`).
+    // Audio bookkeeping (under `lock`).
     private var audioRate: Double = 0
     private var audioFramesWritten: Int64 = 0
     private var audioFormat: CMAudioFormatDescription?
 
+    var url: URL? { lock.lock(); defer { lock.unlock() }; return _url }
+    var width: Int { lock.lock(); defer { lock.unlock() }; return _width }
+    var height: Int { lock.lock(); defer { lock.unlock() }; return _height }
     var isRecording: Bool { lock.lock(); defer { lock.unlock() }; return active }
-    var elapsed: TimeInterval { isRecording ? CACurrentMediaTime() - startTime : 0 }
+    var elapsed: TimeInterval {
+        lock.lock()
+        let ok = active, start = startTime
+        lock.unlock()
+        return ok ? max(0, CACurrentMediaTime() - start) : 0
+    }
 
     func start(url: URL, quality: Quality, portrait: Bool, device: MTLDevice) throws {
         let pixels = FrameLayout.recordingSize(quality: quality.rawValue, portrait: portrait)
         let w = pixels.width
         let h = pixels.height
-        width = w
-        height = h
-        fps = quality.fps
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
 
@@ -95,36 +125,44 @@ final class Recorder: @unchecked Sendable {
 
         var cache: CVMetalTextureCache?
         CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
+        let newSession = Session(writer: writer, videoInput: video, audioInput: audio, adaptor: adaptor,
+                                 textureCache: cache, url: url, width: w, height: h, fps: quality.fps)
 
         lock.lock()
-        self.writer = writer
-        videoInput = video
-        audioInput = audio
-        self.adaptor = adaptor
-        textureCache = cache
-        self.url = url
-        audioRate = 0
-        audioFramesWritten = 0
-        audioFormat = nil
-        nextSlot = 0
-        startTime = CACurrentMediaTime()
-        active = true
+        self.session = newSession
+        self._width = w
+        self._height = h
+        self._url = url
+        self.inFlightVideo = 0
+        self.audioRate = 0
+        self.audioFramesWritten = 0
+        self.audioFormat = nil
+        self.nextSlot = 0
+        self.startTime = CACurrentMediaTime()
+        self.active = true
         lock.unlock()
     }
 
     /// Stops and finishes the file; `completion` runs on the main queue.
     func stop(completion: @escaping (URL?, Error?) -> Void) {
         lock.lock()
-        guard active, let writer else { lock.unlock(); return }
+        guard active, let currentSession = session else { lock.unlock(); return }
         active = false
-        let video = videoInput, audio = audioInput, url = self.url
+        session = nil
         lock.unlock()
         writeQueue.async {
-            video?.markAsFinished()
-            audio?.markAsFinished()
-            writer.finishWriting {
-                let ok = writer.status == .completed
-                DispatchQueue.main.async { completion(ok ? url : nil, ok ? nil : writer.error) }
+            guard !currentSession.finished else { return }
+            currentSession.finished = true
+            currentSession.videoInput.markAsFinished()
+            currentSession.audioInput.markAsFinished()
+            if let cache = currentSession.textureCache {
+                CVMetalTextureCacheFlush(cache, 0)
+            }
+            currentSession.writer.finishWriting {
+                let ok = currentSession.writer.status == .completed
+                let url = ok ? currentSession.url : nil
+                let error = ok ? nil : currentSession.writer.error
+                DispatchQueue.main.async { completion(url, error) }
             }
         }
     }
@@ -132,52 +170,66 @@ final class Recorder: @unchecked Sendable {
     // MARK: Video (render thread)
 
     struct FrameTarget {
+        let session: Session
         let pixelBuffer: CVPixelBuffer
         let texture: MTLTexture
         let cvTexture: CVMetalTexture
         let time: CFTimeInterval
+        let width: Int
+        let height: Int
     }
 
-    /// A pixel buffer to draw this frame into, or nil if no frame is due (keeps the chosen fps).
+    /// A pixel buffer to draw this frame into, or nil if no frame is due or the encoder is busy.
     func nextFrameTarget(now: CFTimeInterval) -> FrameTarget? {
         lock.lock()
         defer { lock.unlock() }
-        guard active, let adaptor, let pool = adaptor.pixelBufferPool, let cache = textureCache else { return nil }
+        guard active, let s = session, inFlightVideo < 3, s.videoInput.isReadyForMoreMediaData,
+              let pool = s.adaptor.pixelBufferPool, let cache = s.textureCache else { return nil }
         // Constant frame rate: frames sit exactly on a 1/fps grid whatever the screen's refresh.
         let t = now - startTime
-        let step = 1.0 / Double(fps)
+        let step = 1.0 / Double(s.fps)
         if t < nextSlot - step * 0.5 { return nil }
         if t - nextSlot > step * 2 { nextSlot = (t / step).rounded(.down) * step }   // fell behind: catch up
         let slot = nextSlot
         var pb: CVPixelBuffer?
         guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb) == kCVReturnSuccess, let pixelBuffer = pb else { return nil }
         var cvTex: CVMetalTexture?
-        CVMetalTextureCacheCreateTextureFromImage(nil, cache, pixelBuffer, nil, .bgra8Unorm, width, height, 0, &cvTex)
+        CVMetalTextureCacheCreateTextureFromImage(nil, cache, pixelBuffer, nil, .bgra8Unorm, s.width, s.height, 0, &cvTex)
         guard let cvTexture = cvTex, let texture = CVMetalTextureGetTexture(cvTexture) else { return nil }
         nextSlot = slot + step
-        return FrameTarget(pixelBuffer: pixelBuffer, texture: texture, cvTexture: cvTexture, time: slot)
+        inFlightVideo += 1
+        return FrameTarget(session: s, pixelBuffer: pixelBuffer, texture: texture, cvTexture: cvTexture,
+                           time: slot, width: s.width, height: s.height)
     }
 
     /// Call when the GPU has finished drawing into the frame target.
     func appendFrame(_ frame: FrameTarget) {
-        writeQueue.async { [self] in
-            lock.lock()
-            let input = videoInput, adaptor = self.adaptor, ok = active
-            lock.unlock()
-            guard ok, let input, let adaptor, input.isReadyForMoreMediaData else { return }
-            adaptor.append(frame.pixelBuffer, withPresentationTime: CMTime(seconds: frame.time, preferredTimescale: 600))
-            _ = frame.cvTexture // keep the Metal view of the buffer alive until here
+        writeQueue.async { [weak self] in
+            if let self {
+                self.lock.lock()
+                self.inFlightVideo = max(0, self.inFlightVideo - 1)
+                self.lock.unlock()
+            }
+            let s = frame.session
+            guard !s.finished, s.videoInput.isReadyForMoreMediaData else { return }
+            s.adaptor.append(frame.pixelBuffer, withPresentationTime: CMTime(seconds: frame.time, preferredTimescale: 600))
+            _ = frame.cvTexture // keep the Metal view of the buffer alive until appended
+            if let cache = s.textureCache {
+                CVMetalTextureCacheFlush(cache, 0)
+            }
         }
     }
 
-    // MARK: Audio (audio thread)
+    // MARK: Audio (drainQueue)
 
     /// Interleaved stereo float samples at `sampleRate`.
     func appendAudio(_ samples: UnsafePointer<Float>, frames: Int, sampleRate: Double) {
         guard frames > 0, sampleRate > 0 else { return }
         lock.lock()
-        guard active, let input = audioInput else { lock.unlock(); return }
+        guard active, let s = session else { lock.unlock(); return }
+        let wallFrames = max(Int64(0), Int64((CACurrentMediaTime() - startTime) * sampleRate))
         if audioRate != sampleRate || audioFormat == nil {
+            let oldRate = audioRate
             audioRate = sampleRate
             var asbd = AudioStreamBasicDescription(
                 mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
@@ -189,13 +241,13 @@ final class Recorder: @unchecked Sendable {
                                            magicCookieSize: 0, magicCookie: nil, extensions: nil,
                                            formatDescriptionOut: &fmt)
             audioFormat = fmt
-            // Start this rate's timeline where the wall clock is.
-            audioFramesWritten = Int64((CACurrentMediaTime() - startTime) * sampleRate)
+            // Start or continue this rate's timeline monotonically at the wall clock.
+            let prevScaled = oldRate > 0 ? Int64(Double(audioFramesWritten) * (sampleRate / oldRate)) : 0
+            audioFramesWritten = max(prevScaled, wallFrames)
         }
-        // Keep audio continuous: if the source went quiet (no callbacks), jump to the wall clock.
-        let wallFrames = Int64((CACurrentMediaTime() - startTime) * sampleRate)
+        // Keep audio continuous: if the source went quiet (no callbacks), jump forward to the wall clock.
         if wallFrames - audioFramesWritten > Int64(sampleRate * 0.25) {
-            audioFramesWritten = wallFrames - Int64(frames)
+            audioFramesWritten = max(audioFramesWritten, wallFrames - Int64(frames))
         }
         let pts = CMTime(value: audioFramesWritten, timescale: CMTimeScale(sampleRate))
         audioFramesWritten += Int64(frames)
@@ -217,103 +269,90 @@ final class Recorder: @unchecked Sendable {
             presentationTimeStamp: pts, packetDescriptions: nil, sampleBufferOut: &sample) == noErr,
               let sample else { return }
         writeQueue.async {
-            if input.isReadyForMoreMediaData { input.append(sample) }
+            guard !s.finished, s.audioInput.isReadyForMoreMediaData else { return }
+            s.audioInput.append(sample)
         }
     }
 }
 
-/// The audio callbacks feed the recorder through this, so AudioCapture doesn't need to know
-/// about recording. The callbacks run on Core Audio's real-time thread, which must never wait,
-/// allocate or call into CoreMedia: `feed` only copies samples into a fixed ring buffer (and
-/// skips a buffer rather than wait if the lock is busy). A timer on its own queue drains the ring
-/// every 20 ms and does the CoreMedia work there.
+/// The audio callbacks feed the recorder through this lock-free SPSC ring, so AudioCapture
+/// never locks, allocates, or calls into CoreMedia on Core Audio's real-time thread.
 final class RecordingAudioTap: @unchecked Sendable {
     static let shared = RecordingAudioTap()
 
-    private static let capacity = 1 << 20          // floats, stereo interleaved: about 5 s at 96 kHz
-    private let lockPtr: UnsafeMutablePointer<os_unfair_lock>
-    private let ring = UnsafeMutablePointer<Float>.allocate(capacity: RecordingAudioTap.capacity)
-    private let drained = UnsafeMutablePointer<Float>.allocate(capacity: RecordingAudioTap.capacity)
-    // Guarded by the lock. The indexes only grow; positions in the ring are index & (capacity - 1).
-    private var writeIndex = 0
-    private var readIndex = 0
-    private var ringRate: Double = 0
-    private var recorder: Recorder?
-
+    private static let capacity = 1 << 18          // 262,144 floats (1 MB): ~1.36 s stereo at 96 kHz
+    private let ring: OpaquePointer
+    private let drained: UnsafeMutablePointer<Float>
     private let drainQueue = DispatchQueue(label: "dropocalypse.recording-audio", qos: .userInitiated)
-    private var timer: DispatchSourceTimer?    // drainQueue only
+    private var recorder: Recorder?                // drainQueue only
+    private var timer: DispatchSourceTimer?        // drainQueue only
 
     private init() {
-        lockPtr = .allocate(capacity: 1)
-        lockPtr.initialize(to: os_unfair_lock())
+        ring = rt_ring_create(RecordingAudioTap.capacity)!
+        drained = .allocate(capacity: RecordingAudioTap.capacity)
     }
+
+    deinit {
+        drained.deallocate()
+        rt_ring_destroy(ring)
+    }
+
+    /// Call once off the real-time audio thread (e.g., at app startup) so the singleton is ready
+    /// before the first Core Audio callback runs.
+    static func warmUp() { _ = shared }
 
     func attach(_ recorder: Recorder?) {
         if recorder == nil {
-            drainQueue.sync { drain() }   // the last few milliseconds go into the file too
+            rt_ring_set_active(ring, 0)
+            drainQueue.sync {
+                drain()   // the last few milliseconds go into the file too
+                timer?.cancel()
+                timer = nil
+                self.recorder = nil
+                rt_ring_clear(ring)
+            }
+            return
         }
-        os_unfair_lock_lock(lockPtr)
-        self.recorder = recorder
-        readIndex = writeIndex
-        os_unfair_lock_unlock(lockPtr)
-        drainQueue.async { [self] in
+        drainQueue.sync {
             timer?.cancel()
             timer = nil
-            guard recorder != nil else { return }
+            rt_ring_clear(ring)
+            self.recorder = recorder
             let t = DispatchSource.makeTimerSource(queue: drainQueue)
             t.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20), leeway: .milliseconds(5))
             t.setEventHandler { [weak self] in self?.drain() }
             t.resume()
             timer = t
         }
+        rt_ring_set_active(ring, 1)
     }
 
-    /// Real-time audio thread: copies up to two channels into the ring. No allocation, no waiting.
+    /// Real-time audio thread: wait-free copy into the lock-free SPSC ring. No locks, no allocation.
     func feed(_ list: UnsafeMutableAudioBufferListPointer, frameCount: Int, sampleRate: Double) {
-        guard frameCount > 0, os_unfair_lock_trylock(lockPtr) else { return }
-        defer { os_unfair_lock_unlock(lockPtr) }
-        guard recorder != nil else { return }
+        guard frameCount > 0, rt_ring_is_active(ring) != 0 else { return }
         // Find the left and right channels in deinterleaved or interleaved buffers.
-        var left: (UnsafeMutablePointer<Float>, Int, Int)?
-        var right: (UnsafeMutablePointer<Float>, Int, Int)?
+        var left: (UnsafePointer<Float>, Int)?
+        var right: (UnsafePointer<Float>, Int)?
         for buffer in list {
-            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            guard let raw = buffer.mData else { continue }
             let n = max(1, Int(buffer.mNumberChannels))
+            guard Int(buffer.mDataByteSize) >= frameCount * n * MemoryLayout<Float>.size else { continue }
+            let data = raw.assumingMemoryBound(to: Float.self)
             for c in 0..<n {
-                if left == nil { left = (data, n, c) } else if right == nil { right = (data, n, c) }
+                let ptr = UnsafePointer(data.advanced(by: c))
+                if left == nil { left = (ptr, n) } else if right == nil { right = (ptr, n) }
             }
             if right != nil { break }
         }
         guard let l = left else { return }
         let r = right ?? l
-        if ringRate != sampleRate {   // a new input rate: start fresh rather than mix two rates
-            ringRate = sampleRate
-            readIndex = writeIndex
-        }
-        let mask = Self.capacity - 1
-        let room = (Self.capacity - (writeIndex - readIndex)) / 2
-        let frames = min(frameCount, room)
-        var w = writeIndex
-        for i in 0..<frames {
-            ring[w & mask] = l.0[i * l.1 + l.2]
-            ring[(w + 1) & mask] = r.0[i * r.1 + r.2]
-            w += 2
-        }
-        writeIndex = w
+        _ = rt_ring_write_strided(ring, l.0, l.1, r.0, r.1, frameCount, sampleRate)
     }
 
     /// drainQueue: hands what the ring holds to the recorder.
     private func drain() {
-        os_unfair_lock_lock(lockPtr)
-        let recorder = self.recorder, rate = ringRate
-        let count = writeIndex - readIndex
-        let mask = Self.capacity - 1
-        let start = readIndex & mask
-        let first = min(count, Self.capacity - start)
-        drained.update(from: ring + start, count: first)
-        if count > first { (drained + first).update(from: ring, count: count - first) }
-        readIndex = writeIndex
-        os_unfair_lock_unlock(lockPtr)
+        var rate: Double = 0
+        let count = rt_ring_drain(ring, drained, Self.capacity, &rate)
         guard let recorder, count >= 2, rate > 0 else { return }
         recorder.appendAudio(drained, frames: count / 2, sampleRate: rate)
     }

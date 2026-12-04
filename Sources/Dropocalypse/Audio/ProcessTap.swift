@@ -138,9 +138,8 @@ final class ProcessTap {
     // MARK: Finding apps
 
     /// Every regular app that's open on the Mac, the ones playing sound right now first.
-    /// Apps that haven't made a sound yet are listed too: pick one and capture starts the
-    /// moment it plays.
-    static func audioApps() -> [AudioApp] {
+    /// Pass `runningApps` captured on the main thread when calling from a background queue.
+    static func audioApps(runningApps: [(bundleID: String, name: String)]? = nil) -> [AudioApp] {
         var playing: [String: Bool] = [:]
         for obj in processObjects() {
             guard let key = appKey(for: obj) else { continue }
@@ -148,13 +147,21 @@ final class ProcessTap {
             playing[key] = (playing[key] ?? false) || running
         }
         let me = Bundle.main.bundleIdentifier
+        let snapshot: [(bundleID: String, name: String)]
+        if let runningApps {
+            snapshot = runningApps
+        } else {
+            snapshot = NSWorkspace.shared.runningApplications.compactMap { app in
+                guard app.activationPolicy == .regular, let key = app.bundleIdentifier,
+                      key != me, app.processIdentifier != getpid() else { return nil }
+                return (key, app.localizedName ?? key)
+            }
+        }
         var seen = Set<String>()
         var apps: [AudioApp] = []
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard let key = app.bundleIdentifier, key != me, app.processIdentifier != getpid(),
-                  !seen.contains(key) else { continue }
-            seen.insert(key)
-            apps.append(AudioApp(id: key, name: app.localizedName ?? key, isPlaying: playing[key] ?? false))
+        for entry in snapshot where !seen.contains(entry.bundleID) {
+            seen.insert(entry.bundleID)
+            apps.append(AudioApp(id: entry.bundleID, name: entry.name, isPlaying: playing[entry.bundleID] ?? false))
         }
         return apps.sorted { ($0.isPlaying ? 0 : 1, $0.name.lowercased()) < ($1.isPlaying ? 0 : 1, $1.name.lowercased()) }
     }
@@ -209,14 +216,19 @@ final class ProcessTap {
     // MARK: Property helpers
 
     private static func defaultOutputUID() -> String? {
-        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-                                              mScope: kAudioObjectPropertyScopeGlobal,
-                                              mElement: kAudioObjectPropertyElementMain)
-        var device = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &device) == noErr,
-              device != 0 else { return nil }
-        return AudioCapture.stringProperty(device, kAudioDevicePropertyDeviceUID)
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultSystemOutputDevice] {
+            var addr = AudioObjectPropertyAddress(mSelector: selector,
+                                                  mScope: kAudioObjectPropertyScopeGlobal,
+                                                  mElement: kAudioObjectPropertyElementMain)
+            var device = AudioDeviceID(0)
+            var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+            if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &device) == noErr,
+               device != 0,
+               let uid = AudioCapture.stringProperty(device, kAudioDevicePropertyDeviceUID) {
+                return uid
+            }
+        }
+        return nil
     }
 
     private static func tapFormat(_ tap: AudioObjectID) -> AudioStreamBasicDescription? {

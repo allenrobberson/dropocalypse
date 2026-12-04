@@ -1,6 +1,7 @@
 import AppKit
 import DropocalypseCore
 import DropoRemote
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -29,11 +30,18 @@ final class VisualizerModel: NSObject, ObservableObject {
     // Recording
     private(set) var recorder: Recorder?
     @Published private(set) var isRecording = false
+    private var isFinishingRecording = false
     @Published private(set) var recordingElapsed: TimeInterval = 0
     @Published var recordMessage: String?
     @Published private(set) var lastRecordingURL: URL?
     private var recordTimer: Timer?
     private var recordFolderAccess: URL?
+    private var cachedRecordFolderBookmark: Data?
+    private var cachedRecordFolderURL: URL?
+    private let ioQueue = DispatchQueue(label: "Dropocalypse.io", qos: .utility)
+    private var saveItemsWork: DispatchWorkItem?
+    private var saveCornersWork: DispatchWorkItem?
+    private var milkScanToken = 0
     private var controlsWindow: NSWindow?
     private var lastActivity = Date()
     private var hideTimer: Timer?
@@ -94,6 +102,16 @@ final class VisualizerModel: NSObject, ObservableObject {
         }
     }
 
+    deinit {
+        hideTimer?.invalidate()
+        recordTimer?.invalidate()
+        saveItemsWork?.cancel()
+        saveCornersWork?.cancel()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        recordFolderAccess?.stopAccessingSecurityScopedResource()
+        milkFolderAccess?.stopAccessingSecurityScopedResource()
+    }
+
     // MARK: Recording
 
     /// The real ~/Movies (inside the App Store sandbox, too).
@@ -105,14 +123,27 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     /// The folder recordings are saved to (a folder the user picked, or Movies).
+    /// Cached per bookmark so reading `recordFolderName` in SwiftUI doesn't resolve bookmarks every redraw.
     var recordFolder: URL {
-        if !settings.recordFolderBookmark.isEmpty {
+        let bm = settings.recordFolderBookmark
+        if cachedRecordFolderBookmark == bm, let cached = cachedRecordFolderURL {
+            return cached
+        }
+        cachedRecordFolderBookmark = bm
+        if !bm.isEmpty {
             var stale = false
-            if let url = try? URL(resolvingBookmarkData: settings.recordFolderBookmark, options: [.withSecurityScope],
+            if let url = try? URL(resolvingBookmarkData: bm, options: [.withSecurityScope],
                                   relativeTo: nil, bookmarkDataIsStale: &stale) {
+                if stale, let fresh = try? url.bookmarkData(options: [.withSecurityScope],
+                                                            includingResourceValuesForKeys: nil, relativeTo: nil) {
+                    settings.recordFolderBookmark = fresh
+                    cachedRecordFolderBookmark = fresh
+                }
+                cachedRecordFolderURL = url
                 return url
             }
         }
+        cachedRecordFolderURL = Self.moviesFolder
         return Self.moviesFolder
     }
 
@@ -134,12 +165,16 @@ final class VisualizerModel: NSObject, ObservableObject {
            let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil,
                                              relativeTo: nil) {
             settings.recordFolderBookmark = data
+            cachedRecordFolderBookmark = data
+            cachedRecordFolderURL = url
             objectWillChange.send()
         }
     }
 
     func useMoviesFolder() {
         settings.recordFolderBookmark = Data()
+        cachedRecordFolderBookmark = Data()
+        cachedRecordFolderURL = Self.moviesFolder
         objectWillChange.send()
     }
 
@@ -148,7 +183,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     func startRecording() {
-        guard !isRecording else { return }
+        guard !isRecording, !isFinishingRecording else { return }
         guard let device = renderer?.device else { return }
         let folder = recordFolder
         let scoped = folder.startAccessingSecurityScopedResource()
@@ -178,17 +213,20 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     func stopRecording() {
-        guard isRecording, let recorder else { return }
+        guard isRecording, let finishedRecorder = recorder else { return }
+        let folderAccess = recordFolderAccess
+        recordFolderAccess = nil
         RecordingAudioTap.shared.attach(nil)
         recordTimer?.invalidate()
         recordTimer = nil
         isRecording = false
+        isFinishingRecording = true
         recordMessage = "Finishing the video…"
-        recorder.stop { [weak self] url, error in
+        finishedRecorder.stop { [weak self] url, error in
+            folderAccess?.stopAccessingSecurityScopedResource()
             guard let self else { return }
-            self.recorder = nil
-            self.recordFolderAccess?.stopAccessingSecurityScopedResource()
-            self.recordFolderAccess = nil
+            if self.recorder === finishedRecorder { self.recorder = nil }
+            self.isFinishingRecording = false
             if let url {
                 self.lastRecordingURL = url
                 self.recordMessage = "Saved \(url.lastPathComponent)"
@@ -421,7 +459,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     func reportError(_ message: String) {
-        DispatchQueue.main.async { self.errorMessage = message }
+        DispatchQueue.main.async { [weak self] in self?.errorMessage = message }
     }
 
     // MARK: Scenes
@@ -437,7 +475,9 @@ final class VisualizerModel: NSObject, ObservableObject {
     /// the MilkDrop part of the style list.
     func refreshMilkdrop() {
         guard milkEngineError == nil else { return }
-        milkFolderAccess?.stopAccessingSecurityScopedResource()
+        milkScanToken += 1
+        let token = milkScanToken
+        let prevAccess = milkFolderAccess
         milkFolderAccess = nil
         var folder: URL?
         if !settings.milkFolderBookmark.isEmpty {
@@ -451,9 +491,11 @@ final class VisualizerModel: NSObject, ObservableObject {
         }
         milkFolder = folder
         milkScanning = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let catalog = MilkCatalog.scan(bundled: MilkCatalog.bundledFolder, user: folder)
             DispatchQueue.main.async {
+                prevAccess?.stopAccessingSecurityScopedResource()
+                guard let self, self.milkScanToken == token else { return }
                 self.milkCatalog = catalog
                 VisualScene.setMilkdrop(names: catalog.presets.map(\.name))
                 self.settings.userPresetStart = catalog.userCount > 0
@@ -493,7 +535,7 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     // MARK: Logo
 
-    static var supportDirectory: URL {
+    static let supportDirectory: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = base.appendingPathComponent("Dropocalypse", isDirectory: true)
         let fm = FileManager.default
@@ -504,10 +546,14 @@ final class VisualizerModel: NSObject, ObservableObject {
         }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
-    }
+    }()
 
     static var savedLogoURL: URL { supportDirectory.appendingPathComponent("logo.png") }
     static var itemsURL: URL { supportDirectory.appendingPathComponent("items.json") }
+
+    private static func isSafeSupportFile(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && URL(fileURLWithPath: name).lastPathComponent == name
+    }
 
     /// Saved items. The first time 1.3 runs, a logo saved by an earlier version becomes item 1.
     private static func loadSavedItems() -> [OverlayItem] {
@@ -516,7 +562,7 @@ final class VisualizerModel: NSObject, ObservableObject {
            let saved = try? JSONDecoder().decode([OverlayItem].self, from: data) {
             return Array(saved.filter { item in
                 item.isText ? !OverlayLayout.cleanText(item.text).isEmpty
-                            : fm.fileExists(atPath: supportDirectory.appendingPathComponent(item.file).path)
+                            : (isSafeSupportFile(item.file) && fm.fileExists(atPath: supportDirectory.appendingPathComponent(item.file).path))
             }.prefix(OverlayLayout.maxItems))
         }
         if fm.fileExists(atPath: savedLogoURL.path) {
@@ -527,9 +573,15 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     private func saveItems() {
-        if let data = try? JSONEncoder().encode(items) {
-            try? data.write(to: Self.itemsURL, options: .atomic)
+        let snapshot = items
+        saveItemsWork?.cancel()
+        let work = DispatchWorkItem {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: Self.itemsURL, options: .atomic)
+            }
         }
+        saveItemsWork = work
+        ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     private func image(for item: OverlayItem) -> NSImage? {
@@ -669,11 +721,19 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     private func saveCorners() {
-        if let data = try? JSONEncoder().encode(corners) { try? data.write(to: Self.cornersURL, options: .atomic) }
+        let snapshot = corners
+        saveCornersWork?.cancel()
+        let work = DispatchWorkItem {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: Self.cornersURL, options: .atomic)
+            }
+        }
+        saveCornersWork = work
+        ioQueue.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     private func cornerImage(_ c: Int) -> NSImage? {
-        guard !corners[c].file.isEmpty else { return nil }
+        guard Self.isSafeSupportFile(corners[c].file) else { return nil }
         if cornerImages[c] == nil {
             cornerImages[c] = NSImage(contentsOf: Self.supportDirectory.appendingPathComponent(corners[c].file))
         }
@@ -691,7 +751,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     private func deleteCornerFile(_ file: String) {
-        guard !file.isEmpty else { return }
+        guard Self.isSafeSupportFile(file) else { return }
         try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent(file))
     }
 
@@ -894,10 +954,25 @@ final class VisualizerModel: NSObject, ObservableObject {
         return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
     }
 
+    /// Decodes an untrusted image safely capped at 2048 px on the long side (prevents PNG bomb OOM).
+    private static func decodeBoundedImage(_ data: Data, maxPixelSize: Int = 2048) -> NSImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }
+        return nil
+    }
+
     /// A picture sent from the phone remote: added like a dropped file, or swapped into item
     /// `index` (the phone's Replace… button). Returns what went wrong, or nil.
     func addPhoneLogo(_ data: Data, name: String, replacing index: Int?) -> String? {
-        guard let image = NSImage(data: data), image.isValid else {
+        guard let image = Self.decodeBoundedImage(data) else {
             return "Couldn't open that picture. Try a PNG or JPG."
         }
         if let index, items.indices.contains(index) {
@@ -976,7 +1051,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     private func deleteFile(of item: OverlayItem) {
-        guard !item.isText, !item.file.isEmpty, !item.file.contains("/") else { return }
+        guard !item.isText, Self.isSafeSupportFile(item.file) else { return }
         try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent(item.file))
     }
 
@@ -990,19 +1065,19 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     private func handleDrop(_ provider: NSItemProvider) -> Bool {
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { [weak self] item, _ in
                 var url: URL?
                 if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
                 else if let u = item as? URL { url = u }
                 guard let url else { return }
-                DispatchQueue.main.async { self.loadLogo(from: url) }
+                DispatchQueue.main.async { self?.loadLogo(from: url) }
             }
             return true
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                guard let data, let image = NSImage(data: data) else { return }
-                DispatchQueue.main.async { self.setLogo(image, name: "Dropped image") }
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
+                guard let data, let image = Self.decodeBoundedImage(data) else { return }
+                DispatchQueue.main.async { self?.setLogo(image, name: "Dropped image") }
             }
             return true
         }

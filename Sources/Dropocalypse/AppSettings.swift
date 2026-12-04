@@ -35,8 +35,16 @@ final class AppSettings: ObservableObject {
     /// The network address the QR code uses; empty = automatic.
     @AppStorage("phoneAddress") var phoneAddress: String = ""
 
+    private var cachedCycleSkipKey: String?
+    private var cachedSkipped: Set<String> = []
+
     private var skipped: Set<String> {
-        Set(cycleSkip.split(separator: "\n").map(String.init))
+        let raw = cycleSkip
+        if cachedCycleSkipKey != raw {
+            cachedCycleSkipKey = raw
+            cachedSkipped = Set(raw.split(separator: "\n").map(String.init))
+        }
+        return cachedSkipped
     }
 
     func isInCycle(_ name: String) -> Bool { !skipped.contains(name) }

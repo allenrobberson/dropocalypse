@@ -169,6 +169,11 @@ vec3 hueRotate(vec3 c, float a) {
 }
 
 void main() {
+    if (chrome >= 0.999) {
+        fragColor = vec4(max(chromeField(vec2(uv.x, 1.0 - uv.y)), vec3(0.0)), 1.0);
+        return;
+    }
+
     vec2 p = uv - 0.5;
     p.x *= aspect;
 
@@ -187,13 +192,17 @@ void main() {
         p = r * vec2(cos(a), sin(a));
     }
 
-    float ca = cos(rotation);
-    float sa = sin(rotation);
-    p = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+    if (abs(rotation) > 1e-5) {
+        float ca = cos(rotation);
+        float sa = sin(rotation);
+        p = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+    }
     p /= zoom;
 
-    float t = time * warpSpeed;
-    p += warpAmount * vec2(sin(p.y * warpScale + t), cos(p.x * warpScale * 1.13 - t * 0.87));
+    if (warpAmount != 0.0) {
+        float t = time * warpSpeed;
+        p += warpAmount * vec2(sin(p.y * warpScale + t), cos(p.x * warpScale * 1.13 - t * 0.87));
+    }
     p -= vec2(driftX, driftY);
 
     p.x /= aspect;
@@ -206,7 +215,7 @@ void main() {
             + fbTex(q0 + vec2(0.0, tx.y))
             + fbTex(q0 - vec2(0.0, tx.y))) * 0.1;
 
-    c = hueRotate(c, hueShift) * decay;
+    c = (abs(hueShift) > 1e-5 ? hueRotate(c, hueShift) : c) * decay;
 
     if (plasma > 0.0) {
         vec2 q = (uv - 0.5) * vec2(aspect, 1.0) * 3.0;
@@ -424,6 +433,8 @@ layout(std140) uniform PresentCB {
 };
 vec3 presentBase(vec2 q) {
     vec2 st = vec2(q.x, 1.0 - q.y);
+    if (milkMix <= 0.001) return texture(tex0, st).rgb;
+    if (milkMix >= 0.999) return texture(tex1, st).rgb;
     return mix(texture(tex0, st).rgb, texture(tex1, st).rgb, milkMix);
 }
 float glitchHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

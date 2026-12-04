@@ -51,21 +51,25 @@ public enum LogoLayers {
         out.label = [Int](repeating: -1, count: n)
         guard width > 0, height > 0, rgba.count >= n * 4 else { return out }
         func alpha(_ i: Int) -> Int { Int(rgba[i * 4 + 3]) }
-        func root(_ parent: inout [Int], _ a: Int) -> Int {
+        func root(_ parent: inout [Int32], _ a: Int32) -> Int32 {
             var a = a
-            while parent[a] != a { parent[a] = parent[parent[a]]; a = parent[a] }
+            while parent[Int(a)] != a {
+                parent[Int(a)] = parent[Int(parent[Int(a)])]
+                a = parent[Int(a)]
+            }
             return a
         }
 
         // 1. Solid pixels joined to their 8 neighbours.
-        var prov = [Int](repeating: -1, count: n)
-        var parent: [Int] = []
+        var prov = [Int32](repeating: -1, count: n)
+        var parent: [Int32] = []
         let offsets = [(-1, 0), (-1, -1), (0, -1), (1, -1)]
         for y in 0..<height {
+            let row = y * width
             for x in 0..<width {
-                let i = y * width + x
+                let i = row + x
                 if alpha(i) < 96 { continue }
-                var best = -1
+                var best: Int32 = -1
                 for (ox, oy) in offsets {
                     let nx = x + ox, ny = y + oy
                     guard nx >= 0, nx < width, ny >= 0 else { continue }
@@ -73,10 +77,10 @@ public enum LogoLayers {
                     guard l >= 0 else { continue }
                     if best < 0 { best = l } else {
                         let ra = root(&parent, best), rb = root(&parent, l)
-                        if ra != rb { parent[max(ra, rb)] = min(ra, rb) }
+                        if ra != rb { parent[Int(max(ra, rb))] = min(ra, rb) }
                     }
                 }
-                if best < 0 { best = parent.count; parent.append(best) }
+                if best < 0 { best = Int32(parent.count); parent.append(best) }
                 prov[i] = best
             }
         }
@@ -86,17 +90,17 @@ public enum LogoLayers {
             return out
         }
 
-        // 2. Pieces and their sizes.
-        var rootOf = [Int](repeating: -1, count: n)
+        // 2. Pieces and their sizes (collapse prov in place instead of allocating a second buffer).
         var area = [Int](repeating: 0, count: parent.count)
         var sx = [Double](repeating: 0, count: parent.count), sy = sx
         var total = 0
         for i in 0..<n where prov[i] >= 0 {
             let r = root(&parent, prov[i])
-            rootOf[i] = r
-            area[r] += 1
-            sx[r] += Double(i % width)
-            sy[r] += Double(i / width)
+            prov[i] = r
+            let ri = Int(r)
+            area[ri] += 1
+            sx[ri] += Double(i % width)
+            sy[ri] += Double(i / width)
             total += 1
         }
         let pieces = (0..<parent.count).filter { area[$0] > 0 }.sorted { area[$0] > area[$1] }
@@ -117,28 +121,39 @@ public enum LogoLayers {
             }
             target[r] = best
         }
-        for i in 0..<n where rootOf[i] >= 0 { out.label[i] = target[rootOf[i]] }
+        for i in 0..<n where prov[i] >= 0 { out.label[i] = target[Int(prov[i])] }
 
-        // 4. Soft edges join the layer beside them.
-        for _ in 0..<3 {
-            var next = out.label
-            var changed = false
-            for y in 0..<height {
-                for x in 0..<width {
-                    let i = y * width + x
-                    guard out.label[i] < 0, alpha(i) > 0 else { continue }
+        // 4. Soft edges join the layer beside them (only track soft-edge candidates).
+        var soft: [Int32] = []
+        for i in 0..<n where out.label[i] < 0 && alpha(i) > 0 { soft.append(Int32(i)) }
+        if !soft.isEmpty {
+            var assigned: [(Int, Int)] = []
+            assigned.reserveCapacity(soft.count)
+            for _ in 0..<3 {
+                assigned.removeAll(keepingCapacity: true)
+                var remaining: [Int32] = []
+                for idx in soft {
+                    let i = Int(idx)
+                    let x = i % width, y = i / width
+                    var found = -1
                     search: for dy in -1...1 {
+                        let yy = y + dy
+                        guard yy >= 0, yy < height else { continue }
+                        let yRow = yy * width
                         for dx in -1...1 {
-                            let xx = x + dx, yy = y + dy
-                            guard xx >= 0, yy >= 0, xx < width, yy < height else { continue }
-                            let l = out.label[yy * width + xx]
-                            if l >= 0 { next[i] = l; changed = true; break search }
+                            let xx = x + dx
+                            guard xx >= 0, xx < width else { continue }
+                            let l = out.label[yRow + xx]
+                            if l >= 0 { found = l; break search }
                         }
                     }
+                    if found >= 0 { assigned.append((i, found)) } else { remaining.append(idx) }
                 }
+                if assigned.isEmpty { break }
+                for (i, l) in assigned { out.label[i] = l }
+                soft = remaining
+                if soft.isEmpty { break }
             }
-            out.label = next
-            if !changed { break }
         }
 
         // 5. Boxes and centres; then number the layers left to right.
@@ -207,6 +222,7 @@ public struct LayerMotion {
         var pending = false
     }
     private var state: [State] = []
+    private var atRest = true
     private var lastBeat = 0
     private var time: Float = 0
 
@@ -222,14 +238,21 @@ public struct LayerMotion {
     public mutating func update(dt: Float, amounts: LayerAmounts, nx: [Float], ny: [Float],
                                 bass: Float, mid: Float, treble: Float, beatCount: Int, beatStrength: Float) {
         let count = nx.count
-        if state.count != count { state = [State](repeating: State(), count: count) }
+        if state.count != count {
+            state = [State](repeating: State(), count: count)
+            atRest = true
+        }
         let dt = min(max(dt, 0), 0.05)
         time += dt
         guard amounts.any, count > 0 else {
-            state = [State](repeating: State(), count: count)
+            if !atRest {
+                for i in 0..<count { state[i] = State() }
+                atRest = true
+            }
             lastBeat = beatCount
             return
         }
+        atRest = false
         let wave = LayerAmounts.strength(amounts.wave), explode = LayerAmounts.strength(amounts.explode)
         let bands = LayerAmounts.strength(amounts.bands), scatter = LayerAmounts.strength(amounts.scatter)
         let beat = beatCount != lastBeat && lastBeat != 0
@@ -277,7 +300,13 @@ public struct LayerMotion {
             let tx: Float = 0
             var ty: Float = 0, ts: Float = 1
             if bands > 0 { // each layer rides its own part of the music
-                let level = min([bass, mid, treble][i % 3], 1.4)
+                let bandVal: Float
+                switch i % 3 {
+                case 0: bandVal = bass
+                case 1: bandVal = mid
+                default: bandVal = treble
+                }
+                let level = min(bandVal, 1.4)
                 ty = level * 0.35 * bands
                 ts = 1 + level * 0.22 * bands
             }

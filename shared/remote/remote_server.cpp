@@ -16,7 +16,6 @@
 #include <deque>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,11 +29,15 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <bcrypt.h>
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "bcrypt.lib")
 typedef SOCKET sock_t;
+typedef WSAPOLLFD pollfd_t;
 static const sock_t kBadSock = INVALID_SOCKET;
 static void closeSock(sock_t s) { closesocket(s); }
 static bool wouldBlock() { return WSAGetLastError() == WSAEWOULDBLOCK; }
+static int pollSockets(pollfd_t* fds, size_t n, int timeoutMs) { return WSAPoll(fds, (ULONG)n, timeoutMs); }
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -42,13 +45,18 @@ static bool wouldBlock() { return WSAGetLastError() == WSAEWOULDBLOCK; }
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include <sys/select.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/random.h>
+#endif
 typedef int sock_t;
+typedef struct pollfd pollfd_t;
 static const sock_t kBadSock = -1;
 static void closeSock(sock_t s) { close(s); }
 static bool wouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
+static int pollSockets(pollfd_t* fds, size_t n, int timeoutMs) { return poll(fds, (nfds_t)n, timeoutMs); }
 #endif
 
 #ifndef MSG_NOSIGNAL
@@ -60,7 +68,11 @@ namespace {
 const size_t kMaxHeader = 16 * 1024;
 const size_t kMaxMessage = 256 * 1024;
 const size_t kMaxUpload = 30 * 1024 * 1024;
-const int kMaxClients = 16;
+const size_t kMaxOutBuffer = 4 * 1024 * 1024;
+const size_t kMaxEvents = 256;
+const size_t kMaxPendingUploads = 4;
+const int kMaxClients = 16;          // paired WebSockets
+const int kMaxPendingHttp = 8;       // unauthenticated/in-flight HTTP sockets
 
 std::string gLastError;
 
@@ -115,17 +127,61 @@ std::string base64(const std::string& in) {
     return out;
 }
 
+void fillRandomBytes(uint8_t* dst, size_t n) {
+#ifdef _WIN32
+    if (BCryptGenRandom(nullptr, dst, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) return;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+    arc4random_buf(dst, n);
+    return;
+#elif defined(__linux__)
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = getrandom(dst + got, n - got, 0);
+        if (r > 0) { got += (size_t)r; continue; }
+        if (r < 0 && errno == EINTR) continue;
+        break;
+    }
+    if (got == n) return;
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        while (got < n) {
+            ssize_t r = read(fd, dst + got, n - got);
+            if (r > 0) { got += (size_t)r; continue; }
+            if (r < 0 && errno == EINTR) continue;
+            break;
+        }
+        close(fd);
+        if (got == n) return;
+    }
+#endif
+    // Fallback only if OS CSPRNG failed unexpectedly.
+    uint64_t x = (uint64_t)std::chrono::high_resolution_clock::now().time_since_epoch().count() ^ (uintptr_t)dst;
+    for (size_t i = 0; i < n; ++i) {
+        x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
+        dst[i] = (uint8_t)((x * 0x2545F4914F6CDD1DULL) >> 56);
+    }
+}
+
 std::string randomString(size_t n, const char* alphabet) {
-    static std::mt19937_64 rng = [] {
-        std::random_device rd;
-        std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd(),
-                          (unsigned)std::chrono::high_resolution_clock::now().time_since_epoch().count()};
-        return std::mt19937_64(seq);
-    }();
     const size_t len = std::strlen(alphabet);
+    const unsigned limit = (unsigned)(256 - (256 % len));   // rejection sampling avoids modulo bias
     std::string out;
-    for (size_t i = 0; i < n; ++i) out += alphabet[rng() % len];
+    out.reserve(n);
+    uint8_t buf[64];
+    while (out.size() < n) {
+        fillRandomBytes(buf, sizeof(buf));
+        for (size_t i = 0; i < sizeof(buf) && out.size() < n; ++i) {
+            if (buf[i] < limit) out += alphabet[buf[i] % len];
+        }
+    }
     return out;
+}
+
+bool ctEqual(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    volatile uint8_t diff = 0;
+    for (size_t i = 0; i < a.size(); ++i) diff |= (uint8_t)(a[i] ^ b[i]);
+    return diff == 0;
 }
 
 std::string lower(std::string s) {
@@ -269,6 +325,10 @@ struct Client {
     std::string in, out;
     bool ws = false;            // upgraded to a WebSocket and paired
     bool closing = false;       // close once `out` has been sent
+    bool uploadParsed = false;  // POST /upload headers already validated
+    size_t uploadHeadEnd = 0;
+    size_t uploadExpected = 0;
+    std::string uploadName;
     std::string label;
     std::string fragment;       // a WebSocket message arriving in pieces
     std::chrono::steady_clock::time_point lastSeen = std::chrono::steady_clock::now();
@@ -295,6 +355,7 @@ struct RemoteServer {
     std::string preferredIp;
     std::string pairCode;
     std::string localIp;
+    std::string cachedAddresses;
     std::chrono::steady_clock::time_point ipCheckedAt{};
     int nextId = 1;
     bool dropAll = false;
@@ -305,14 +366,35 @@ struct RemoteServer {
 
     void newPairCode() { pairCode = randomString(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"); }
 
+    void pushEvent(Event ev) {
+        if (ev.type == REMOTE_EVENT_UPLOAD) {
+            size_t uploads = 0;
+            for (const auto& e : events) if (e.type == REMOTE_EVENT_UPLOAD) ++uploads;
+            if (uploads >= kMaxPendingUploads) return;
+        }
+        if (events.size() >= kMaxEvents) {
+            // Drop oldest non-lifecycle message so connect/disconnect aren't lost.
+            for (auto it = events.begin(); it != events.end(); ++it) {
+                if (it->type == REMOTE_EVENT_MESSAGE) { events.erase(it); break; }
+            }
+            if (events.size() >= kMaxEvents) return;
+        }
+        events.push_back(std::move(ev));
+    }
+
     void wsSend(Client& c, const std::string& payload, uint8_t opcode = 1) {
         std::string f;
+        f.reserve(payload.size() + 10);
         f += (char)(0x80 | opcode);
         const size_t n = payload.size();
         if (n < 126) f += (char)n;
         else if (n < 65536) { f += (char)126; f += (char)(n >> 8); f += (char)(n & 255); }
         else { f += (char)127; for (int i = 7; i >= 0; --i) f += (char)((uint64_t)n >> (i * 8)); }
         f += payload;
+        if (c.out.size() + f.size() > kMaxOutBuffer) {
+            c.closing = true;
+            return;
+        }
         c.out += f;
     }
 
@@ -327,8 +409,21 @@ struct RemoteServer {
 
     bool tokenOk(const std::string& t) {
         if (t.empty()) return false;
-        for (auto& k : tokens) if (k == t) return true;
-        return false;
+        bool ok = false;
+        for (const auto& k : tokens) ok |= ctEqual(k, t);
+        return ok;
+    }
+
+    void finishUpload(Client& c) {
+        std::string body = c.in.substr(c.uploadHeadEnd + 4, c.uploadExpected);
+        std::string name = std::move(c.uploadName);
+        c.uploadParsed = false;
+        c.uploadHeadEnd = 0;
+        c.uploadExpected = 0;
+        c.in.clear();
+        c.in.shrink_to_fit();
+        pushEvent({REMOTE_EVENT_UPLOAD, c.id, std::move(body), std::move(name)});
+        httpReply(c, "200 OK", "application/json", "{\"ok\":true}");
     }
 
     /// A complete HTTP request header is in c.in: answer it. Returns false if more bytes are needed
@@ -347,6 +442,12 @@ struct RemoteServer {
         }
         if (method == "GET" && route == "/ws") {
             c.in.erase(0, headEnd + 4);
+            int wsCount = 0;
+            for (const auto& other : clients) if (other->ws && !other->closing) ++wsCount;
+            if (wsCount >= kMaxClients) {
+                httpReply(c, "503 Service Unavailable", "text/plain", "Too many phones connected");
+                return true;
+            }
             const std::string key = header(head, "Sec-WebSocket-Key");
             if (lower(header(head, "Upgrade")) != "websocket" || key.empty()) {
                 httpReply(c, "400 Bad Request", "text/plain", "WebSocket only");
@@ -361,7 +462,7 @@ struct RemoteServer {
             std::string token = queryParam(path, "token");
             const std::string pair = queryParam(path, "pair");
             if (!tokenOk(token)) {
-                if (pair.empty() || pair != pairCode) {
+                if (pair.empty() || !ctEqual(pair, pairCode)) {
                     httpReply(c, "403 Forbidden", "text/plain", "Pairing code expired");
                     return true;
                 }
@@ -378,7 +479,7 @@ struct RemoteServer {
             c.label = deviceName(header(head, "User-Agent")) + " (" + ipString(c.ip) + ")";
             wsSend(c, "{\"t\":\"hello\",\"token\":\"" + token + "\",\"platform\":\"" + jsonEscape(platform) +
                           "\",\"schema\":" + std::string(kRemoteSchema, sizeof(kRemoteSchema) - 1) + "}");
-            events.push_back({REMOTE_EVENT_CONNECTED, c.id, "", ""});
+            pushEvent({REMOTE_EVENT_CONNECTED, c.id, "", ""});
             return true;
         }
         if (method == "POST" && route == "/upload") {
@@ -391,12 +492,16 @@ struct RemoteServer {
                 httpReply(c, "413 Payload Too Large", "text/plain", "That file is too big (30 MB at most).");
                 return true;
             }
-            if (c.in.size() < headEnd + 4 + (size_t)len) return false;   // still arriving
-            std::string name = queryParam(path, "name");
-            if (name.size() > 200) name.resize(200);
-            events.push_back({REMOTE_EVENT_UPLOAD, c.id, c.in.substr(headEnd + 4, (size_t)len), name});
-            c.in.clear();
-            httpReply(c, "200 OK", "application/json", "{\"ok\":true}");
+            c.uploadParsed = true;
+            c.uploadHeadEnd = headEnd;
+            c.uploadExpected = (size_t)len;
+            c.uploadName = queryParam(path, "name");
+            if (c.uploadName.size() > 200) c.uploadName.resize(200);
+            if (c.in.size() < headEnd + 4 + c.uploadExpected) {
+                c.in.reserve(headEnd + 4 + c.uploadExpected);
+                return false;   // still arriving
+            }
+            finishUpload(c);
             return true;
         }
         c.in.clear();
@@ -437,7 +542,7 @@ struct RemoteServer {
                 c.fragment += payload;
                 if (c.fragment.size() > kMaxMessage) { c.closing = true; return; }
                 if (fin) {
-                    events.push_back({REMOTE_EVENT_MESSAGE, c.id, c.fragment, ""});
+                    pushEvent({REMOTE_EVENT_MESSAGE, c.id, std::move(c.fragment), ""});
                     c.fragment.clear();
                 }
             }
@@ -446,20 +551,50 @@ struct RemoteServer {
 
     void dropClient(size_t i) {
         Client& c = *clients[i];
-        if (c.ws) events.push_back({REMOTE_EVENT_DISCONNECTED, c.id, "", ""});
+        if (c.ws) pushEvent({REMOTE_EVENT_DISCONNECTED, c.id, "", ""});
         closeSock(c.fd);
         clients.erase(clients.begin() + (long)i);
+    }
+
+    static std::string formatAddresses(const std::vector<std::pair<std::string, std::string>>& list) {
+        std::string out;
+        for (const auto& e : list) out += e.first + "\t" + e.second + "\n";
+        return out;
     }
 
     void run() {
         using clock = std::chrono::steady_clock;
         auto lastPing = clock::now();
+        std::vector<pollfd_t> pfds;
+        std::vector<int> pfdClientIds;
         while (!quit) {
-            fd_set rd, wr;
-            FD_ZERO(&rd);
-            FD_ZERO(&wr);
-            FD_SET(listener, &rd);
-            sock_t maxFd = listener;
+            // Refresh local network interfaces periodically on the server thread (never holding s->m).
+            const auto beforePoll = clock::now();
+            bool needIpRefresh = false;
+            std::string pref;
+            {
+                std::lock_guard<std::mutex> lock(m);
+                if (beforePoll - ipCheckedAt > std::chrono::seconds(5)) {
+                    needIpRefresh = true;
+                    pref = preferredIp;
+                }
+            }
+            if (needIpRefresh) {
+                const auto allIps = listLocalIps();
+                const std::string freshIp = findLocalIp(pref);
+                const std::string freshAddrs = formatAddresses(allIps);
+                std::lock_guard<std::mutex> lock(m);
+                if (preferredIp == pref) localIp = freshIp;
+                cachedAddresses = freshAddrs;
+                ipCheckedAt = beforePoll;
+            }
+
+            pfds.clear();
+            pfdClientIds.clear();
+            pollfd_t lp{};
+            lp.fd = listener;
+            lp.events = POLLIN;
+            pfds.push_back(lp);
             {
                 std::lock_guard<std::mutex> lock(m);
                 if (dropAll) {
@@ -467,25 +602,28 @@ struct RemoteServer {
                     for (auto& c : clients) if (c->ws) { wsSend(*c, "", 8); c->closing = true; }
                 }
                 for (auto& c : clients) {
-                    FD_SET(c->fd, &rd);
-                    if (!c->out.empty()) FD_SET(c->fd, &wr);
-                    if (c->fd > maxFd) maxFd = c->fd;
+                    pollfd_t p{};
+                    p.fd = c->fd;
+                    p.events = POLLIN | (!c->out.empty() ? POLLOUT : 0);
+                    pfds.push_back(p);
+                    pfdClientIds.push_back(c->id);
                 }
             }
-            timeval tv{0, 50 * 1000};
-            int n = select((int)maxFd + 1, &rd, &wr, nullptr, &tv);
+            int n = pollSockets(pfds.data(), pfds.size(), 50);
             if (quit) break;
             if (n < 0) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); continue; }
 
             std::lock_guard<std::mutex> lock(m);
-            if (FD_ISSET(listener, &rd)) {
+            if (!pfds.empty() && (pfds[0].revents & POLLIN)) {
                 sockaddr_in peer{};
                 socklen_t len = sizeof(peer);
                 sock_t fd = accept(listener, (sockaddr*)&peer, &len);
                 if (fd != kBadSock) {
                     const uint32_t ip = ntohl(peer.sin_addr.s_addr);
-                    if (!isLocalNetwork(ip) || (int)clients.size() >= kMaxClients) {
-                        closeSock(fd);   // LAN only
+                    int pendingHttp = 0;
+                    for (const auto& existing : clients) if (!existing->ws) ++pendingHttp;
+                    if (!isLocalNetwork(ip) || pendingHttp >= kMaxPendingHttp || (int)clients.size() >= kMaxClients + kMaxPendingHttp) {
+                        closeSock(fd);   // LAN only, bounded pending HTTP slots
                     } else {
 #ifdef _WIN32
                         u_long nb = 1;
@@ -510,27 +648,42 @@ struct RemoteServer {
             const auto now = clock::now();
             const bool ping = now - lastPing > std::chrono::seconds(15);
             if (ping) lastPing = now;
+            size_t pIdx = 1;
             for (size_t i = 0; i < clients.size();) {
                 Client& c = *clients[i];
-                bool dead = false;
-                if (FD_ISSET(c.fd, &rd)) {
+                short revents = 0;
+                while (pIdx < pfds.size() && pfdClientIds[pIdx - 1] < c.id) ++pIdx;
+                if (pIdx < pfds.size() && pfdClientIds[pIdx - 1] == c.id) {
+                    revents = pfds[pIdx].revents;
+                    ++pIdx;
+                }
+                bool dead = (revents & (POLLERR | POLLNVAL)) != 0;
+                if (!dead && (revents & (POLLIN | POLLHUP))) {
                     char buf[65536];
                     int got = (int)recv(c.fd, buf, sizeof(buf), 0);
                     if (got > 0) {
                         c.lastSeen = now;
                         if (!c.closing) c.in.append(buf, (size_t)got);
                         if (!c.ws) {
-                            size_t he = c.in.find("\r\n\r\n");
-                            if (he != std::string::npos) {
-                                if (!handleHttp(c, he) && c.in.size() > kMaxUpload + kMaxHeader) dead = true;
-                            } else if (c.in.size() > kMaxHeader) dead = true;
+                            if (c.uploadParsed) {
+                                if (c.in.size() >= c.uploadHeadEnd + 4 + c.uploadExpected) {
+                                    finishUpload(c);
+                                } else if (c.in.size() > kMaxUpload + kMaxHeader) {
+                                    dead = true;
+                                }
+                            } else {
+                                size_t he = c.in.find("\r\n\r\n");
+                                if (he != std::string::npos) {
+                                    if (!handleHttp(c, he) && c.in.size() > kMaxUpload + kMaxHeader) dead = true;
+                                } else if (c.in.size() > kMaxHeader) dead = true;
+                            }
                         }
                         if (c.ws) handleFrames(c);   // also frames that came in with the upgrade request
                     } else if (got == 0 || !wouldBlock()) {
                         dead = true;
                     }
                 }
-                if (!dead && !c.out.empty() && FD_ISSET(c.fd, &wr)) {
+                if (!dead && !c.out.empty() && (revents & POLLOUT)) {
                     int sent = (int)send(c.fd, c.out.data(), (int)std::min<size_t>(c.out.size(), 1 << 20), MSG_NOSIGNAL);
                     if (sent > 0) c.out.erase(0, (size_t)sent);
                     else if (sent < 0 && !wouldBlock()) dead = true;
@@ -539,7 +692,8 @@ struct RemoteServer {
                 if (c.ws && ping && !dead) wsSend(c, "", 9);
                 // Phones that went to sleep without saying goodbye; idle half-open HTTP requests.
                 const auto idle = now - c.lastSeen;
-                if (idle > std::chrono::seconds(c.ws ? 45 : 60)) dead = true;
+                const int timeoutSec = c.ws ? 45 : (c.uploadParsed ? 60 : 10);
+                if (idle > std::chrono::seconds(timeoutSec)) dead = true;
                 if (dead) dropClient(i);
                 else ++i;
             }
@@ -588,6 +742,7 @@ RemoteServer* remote_start(int preferredPort, const char* platform) {
     s->platform = platform ? platform : "";
     s->newPairCode();
     s->localIp = findLocalIp(s->preferredIp);
+    s->cachedAddresses = RemoteServer::formatAddresses(listLocalIps());
     s->ipCheckedAt = std::chrono::steady_clock::now();
     s->thread = std::thread([s] { s->run(); });
     return s;
@@ -608,35 +763,28 @@ int remote_port(const RemoteServer* s) { return s ? s->port : 0; }
 
 const char* remote_local_ip(RemoteServer* s) {
     std::lock_guard<std::mutex> lock(s->m);
-    // The Wi-Fi network can change while the app runs (or the computer joins a hotspot).
-    const auto now = std::chrono::steady_clock::now();
-    if (now - s->ipCheckedAt > std::chrono::seconds(5)) {
-        s->ipCheckedAt = now;
-        s->localIp = findLocalIp(s->preferredIp);
-    }
     s->ipOut = s->localIp;
     return s->ipOut.c_str();
 }
 
 const char* remote_pair_url(RemoteServer* s) {
-    const std::string ip = remote_local_ip(s);
     std::lock_guard<std::mutex> lock(s->m);
-    s->urlOut = ip.empty() ? "" : "http://" + ip + ":" + std::to_string(s->port) + "/?pair=" + s->pairCode;
+    s->urlOut = s->localIp.empty() ? "" : "http://" + s->localIp + ":" + std::to_string(s->port) + "/?pair=" + s->pairCode;
     return s->urlOut.c_str();
 }
 
 const char* remote_addresses(RemoteServer* s) {
-    std::string out;
-    for (auto& e : listLocalIps()) out += e.first + "\t" + e.second + "\n";
     std::lock_guard<std::mutex> lock(s->m);
-    s->addressesOut = out;
+    s->addressesOut = s->cachedAddresses;
     return s->addressesOut.c_str();
 }
 
 void remote_set_address(RemoteServer* s, const char* ip) {
+    const std::string pref = ip ? ip : "";
+    const std::string resolved = findLocalIp(pref);
     std::lock_guard<std::mutex> lock(s->m);
-    s->preferredIp = ip ? ip : "";
-    s->localIp = findLocalIp(s->preferredIp);
+    s->preferredIp = pref;
+    s->localIp = resolved;
     s->ipCheckedAt = std::chrono::steady_clock::now();
 }
 

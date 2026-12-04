@@ -1,7 +1,24 @@
+static std::string fileUriEncode(const std::string& p) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string uri = "file://";
+    uri.reserve(7 + p.size() * 3);
+    for (unsigned char c : p) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '/' || c == '-' || c == '_' || c == '.' || c == '~') {
+            uri.push_back((char)c);
+        } else {
+            uri.push_back('%');
+            uri.push_back(hex[c >> 4]);
+            uri.push_back(hex[c & 15]);
+        }
+    }
+    return uri;
+}
+
 static void showInExplorer(const std::wstring& path) {
     // Ask the file manager to select the file; fall back to opening its folder.
     std::string p = narrow(path);
-    std::string uri = "file://" + p;
+    std::string uri = fileUriEncode(p);
     if (runProgram({"dbus-send", "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
                     "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
                     "array:string:" + uri, "string:"}) == 0)

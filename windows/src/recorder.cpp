@@ -210,14 +210,17 @@ bool Recorder::start(const std::wstring& path, int qualityIndex, bool portrait, 
     {
         std::lock_guard<std::mutex> lock(audioMutex_);
         resamplePos_ = 0;
+        lastL_ = lastR_ = 0;
         inRate_ = 0;
         audioFramesWritten_ = 0;
         audioPending_.clear();
+        audioPendingRead_ = 0;
     }
     lastVideoTime_ = -1;
     {
         std::lock_guard<std::mutex> lock(qMutex_);
         queue_.clear();
+        videoQueuedBytes_ = 0;
         stopWorker_ = false;
     }
     startQpc_ = qpcNow();
@@ -234,15 +237,49 @@ double Recorder::elapsedSeconds() const {
 void Recorder::enqueue(Job&& j) {
     {
         std::lock_guard<std::mutex> lock(qMutex_);
-        // Don't let a slow disk eat all memory: drop video frames if far behind.
+        // Cap buffered video by byte budget (~256 MB) so 1080p/4K recording can't eat gigabytes.
         if (j.isVideo) {
-            int videoQueued = 0;
-            for (auto& q : queue_) videoQueued += q.isVideo ? 1 : 0;
-            if (videoQueued > fps_ * 2) return;
+            static constexpr size_t kMaxVideoQueueBytes = 256u * 1024u * 1024u;
+            if (videoQueuedBytes_ >= kMaxVideoQueueBytes) return;
+            videoQueuedBytes_ += j.bytes;
         }
         queue_.push_back(std::move(j));
     }
     qCv_.notify_one();
+}
+
+void Recorder::collectStagingSlot(int slot, int64_t frameLen) {
+    if (!stagingFull_[slot] || !ctx_ || !staging_[slot]) return;
+    stagingFull_[slot] = false;
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(ctx_->Map(staging_[slot].Get(), 0, D3D11_MAP_READ, 0, &m))) return;
+    const size_t row = (size_t)width_ * 4;
+    const size_t total = row * height_;
+    ComPtr<IMFMediaBuffer> buf;
+    if (SUCCEEDED(MFCreateMemoryBuffer((DWORD)total, &buf))) {
+        BYTE* dst = nullptr;
+        if (SUCCEEDED(buf->Lock(&dst, nullptr, nullptr))) {
+            // Copy directly from the mapped staging texture into the MFMediaBuffer (no intermediate vector copy).
+            if (m.RowPitch == row) {
+                std::memcpy(dst, m.pData, total);
+            } else {
+                for (int y = 0; y < height_; ++y)
+                    std::memcpy(dst + row * y, (const uint8_t*)m.pData + (size_t)m.RowPitch * y, row);
+            }
+            buf->Unlock();
+            buf->SetCurrentLength((DWORD)total);
+            Job j;
+            j.isVideo = true;
+            j.time = stagingTime_[slot];
+            j.duration = frameLen;
+            j.bytes = total;
+            j.mediaBuf = std::move(buf);
+            ctx_->Unmap(staging_[slot].Get(), 0);
+            enqueue(std::move(j));
+            return;
+        }
+    }
+    ctx_->Unmap(staging_[slot].Get(), 0);
 }
 
 void Recorder::captureFrame(ID3D11Texture2D* source, float uvX, float uvY, float uvW, float uvH) {
@@ -254,7 +291,7 @@ void Recorder::captureFrame(ID3D11Texture2D* source, float uvX, float uvY, float
     {
         std::lock_guard<std::mutex> lock(audioMutex_);
         int64_t wallFrames = now100ns * kAudioRate / 10000000;
-        int64_t have = audioFramesWritten_ + (int64_t)audioPending_.size() / 2;
+        int64_t have = audioFramesWritten_ + (int64_t)(audioPending_.size() - audioPendingRead_) / 2;
         if (wallFrames - have > kAudioRate / 5) {
             // At most one second per video frame: a long stall (a sleeping laptop) catches up in
             // steps instead of building minutes of silence on this thread at once.
@@ -266,22 +303,7 @@ void Recorder::captureFrame(ID3D11Texture2D* source, float uvX, float uvY, float
 
     // Read back the oldest staged frame (from a few frames ago, so the GPU is done with it).
     int slot = stagingNext_;
-    if (stagingFull_[slot]) {
-        D3D11_MAPPED_SUBRESOURCE m{};
-        if (SUCCEEDED(ctx_->Map(staging_[slot].Get(), 0, D3D11_MAP_READ, 0, &m))) {
-            Job j;
-            j.isVideo = true;
-            j.time = stagingTime_[slot];
-            j.duration = frameLen;
-            const size_t row = (size_t)width_ * 4;
-            j.data.resize(row * height_);
-            for (int y = 0; y < height_; ++y)
-                std::memcpy(j.data.data() + row * y, (const uint8_t*)m.pData + (size_t)m.RowPitch * y, row);
-            ctx_->Unmap(staging_[slot].Get(), 0);
-            enqueue(std::move(j));
-        }
-        stagingFull_[slot] = false;
-    }
+    collectStagingSlot(slot, frameLen);
 
     // Constant frame rate: frames sit exactly on a 1/fps grid whatever the screen's refresh.
     if (lastVideoTime_ < 0) lastVideoTime_ = 0;              // next slot
@@ -393,16 +415,28 @@ void Recorder::captureFrame(ID3D11Texture2D* source, float uvX, float uvY, float
 void Recorder::writeAudioFrames(const int16_t* pcm, uint32_t frames) {
     audioPending_.insert(audioPending_.end(), pcm, pcm + (size_t)frames * 2);
     const size_t chunk = 1024 * 2;
-    while (audioPending_.size() >= chunk) {
+    while (audioPending_.size() - audioPendingRead_ >= chunk) {
         Job j;
         j.isVideo = false;
         j.time = audioFramesWritten_ * 10000000 / kAudioRate;
         j.duration = (int64_t)1024 * 10000000 / kAudioRate;
-        j.data.resize(chunk * sizeof(int16_t));
-        std::memcpy(j.data.data(), audioPending_.data(), j.data.size());
-        audioPending_.erase(audioPending_.begin(), audioPending_.begin() + chunk);
+        j.bytes = chunk * sizeof(int16_t);
+        j.data.resize(j.bytes);
+        std::memcpy(j.data.data(), audioPending_.data() + audioPendingRead_, j.bytes);
+        audioPendingRead_ += chunk;
         audioFramesWritten_ += 1024;
         enqueue(std::move(j));
+    }
+    // Compact occasionally so we don't shift on every 21 ms packet.
+    if (audioPendingRead_ >= 16384 || audioPendingRead_ == audioPending_.size()) {
+        if (audioPendingRead_ < audioPending_.size()) {
+            const size_t rem = audioPending_.size() - audioPendingRead_;
+            std::memmove(audioPending_.data(), audioPending_.data() + audioPendingRead_, rem * sizeof(int16_t));
+            audioPending_.resize(rem);
+        } else {
+            audioPending_.clear();
+        }
+        audioPendingRead_ = 0;
     }
 }
 
@@ -414,35 +448,37 @@ void Recorder::pushAudio(const float* stereo, uint32_t frames, uint32_t sampleRa
         inRate_ = sampleRate;
         resamplePos_ = 0;
     }
-    // Linear resampling to 48 kHz (a no-op copy at 48 kHz).
+    // Linear resampling to 48 kHz, reusing scratch capacity across callbacks.
     const double step = (double)sampleRate / kAudioRate;
-    std::vector<int16_t> out;
-    out.reserve((size_t)(frames / step + 4) * 2);
+    resampleScratch_.clear();
     auto toI16 = [](float v) { return (int16_t)std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };
-    double pos = resamplePos_;
-    while (pos < frames) {
-        int i = (int)std::floor(pos);
-        float f = (float)(pos - i);
-        float l0 = i <= 0 ? (i == 0 ? stereo[0] : lastL_) : stereo[(i) * 2];
-        float r0 = i <= 0 ? (i == 0 ? stereo[1] : lastR_) : stereo[(i) * 2 + 1];
-        float l1 = (i + 1 < (int)frames) ? stereo[(i + 1) * 2] : l0;
-        float r1 = (i + 1 < (int)frames) ? stereo[(i + 1) * 2 + 1] : r0;
-        out.push_back(toI16(l0 + (l1 - l0) * f));
-        out.push_back(toI16(r0 + (r1 - r0) * f));
-        pos += step;
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float L = stereo[i * 2], R = stereo[i * 2 + 1];
+        while (resamplePos_ < 1.0) {
+            const float k = (float)resamplePos_;
+            resampleScratch_.push_back(toI16(lastL_ + (L - lastL_) * k));
+            resampleScratch_.push_back(toI16(lastR_ + (R - lastR_) * k));
+            resamplePos_ += step;
+        }
+        resamplePos_ -= 1.0;
+        lastL_ = L;
+        lastR_ = R;
     }
-    resamplePos_ = pos - frames;
-    lastL_ = stereo[(frames - 1) * 2];
-    lastR_ = stereo[(frames - 1) * 2 + 1];
-    writeAudioFrames(out.data(), (uint32_t)(out.size() / 2));
+    if (!resampleScratch_.empty())
+        writeAudioFrames(resampleScratch_.data(), (uint32_t)(resampleScratch_.size() / 2));
 }
 
 void Recorder::stop(std::function<void(const std::wstring&, bool)> onDone) {
     if (!recording_) return;
     recording_ = false;
+    // Drain the 2-3 video frames still staged on the GPU so the final ~50-100 ms aren't dropped.
+    const int64_t frameLen = 10000000 / std::max(1, fps_);
+    for (int k = 0; k < kStaging; ++k) {
+        collectStagingSlot((stagingNext_ + k) % kStaging, frameLen);
+    }
     {
         std::lock_guard<std::mutex> lock(audioMutex_);
-        if (!audioPending_.empty()) {
+        if (audioPending_.size() > audioPendingRead_) {
             std::vector<int16_t> pad(1024 * 2, 0); // flush the last partial chunk
             writeAudioFrames(pad.data(), 1024);
         }
@@ -456,6 +492,7 @@ void Recorder::stop(std::function<void(const std::wstring&, bool)> onDone) {
 }
 
 void Recorder::worker() {
+    const HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     bool ok = true;
     for (;;) {
         Job j;
@@ -465,15 +502,18 @@ void Recorder::worker() {
             if (queue_.empty() && stopWorker_) break;
             j = std::move(queue_.front());
             queue_.pop_front();
+            if (j.isVideo) videoQueuedBytes_ = (videoQueuedBytes_ >= j.bytes) ? (videoQueuedBytes_ - j.bytes) : 0;
         }
-        ComPtr<IMFMediaBuffer> buf;
-        if (FAILED(MFCreateMemoryBuffer((DWORD)j.data.size(), &buf))) continue;
-        BYTE* p = nullptr;
-        if (SUCCEEDED(buf->Lock(&p, nullptr, nullptr))) {
-            std::memcpy(p, j.data.data(), j.data.size());
-            buf->Unlock();
+        ComPtr<IMFMediaBuffer> buf = std::move(j.mediaBuf);
+        if (!buf) {
+            if (FAILED(MFCreateMemoryBuffer((DWORD)j.data.size(), &buf))) continue;
+            BYTE* p = nullptr;
+            if (SUCCEEDED(buf->Lock(&p, nullptr, nullptr))) {
+                std::memcpy(p, j.data.data(), j.data.size());
+                buf->Unlock();
+            }
+            buf->SetCurrentLength((DWORD)j.data.size());
         }
-        buf->SetCurrentLength((DWORD)j.data.size());
         ComPtr<IMFSample> sample;
         MFCreateSample(&sample);
         sample->AddBuffer(buf.Get());
@@ -485,6 +525,7 @@ void Recorder::worker() {
         if (FAILED(writer_->Finalize())) ok = false;
         safeRelease(writer_);
     }
+    if (SUCCEEDED(comHr)) CoUninitialize();
     std::function<void(const std::wstring&, bool)> done;
     {
         std::lock_guard<std::mutex> lock(qMutex_);

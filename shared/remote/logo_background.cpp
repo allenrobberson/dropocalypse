@@ -5,10 +5,10 @@
 #include "logo_background.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -66,15 +66,15 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
         const uint8_t* c = &in[p * 4];
         return (c[0] >> 4) << 8 | (c[1] >> 4) << 4 | (c[2] >> 4);
     };
-    std::map<int, int> counts;
+    int counts[4096]{};
     auto eachEdge = [&](auto&& fn) {
         for (int x = 0; x < w; ++x) { fn((size_t)x); fn((size_t)(h - 1) * w + x); }
         for (int y = 0; y < h; ++y) { fn((size_t)y * w); fn((size_t)y * w + w - 1); }
     };
     eachEdge([&](size_t p) { ++counts[bucket(p)]; });
     int best = 0, bestN = -1;
-    for (const auto& kv : counts)
-        if (kv.second > bestN) { bestN = kv.second; best = kv.first; }
+    for (int i = 0; i < 4096; ++i)
+        if (counts[i] > bestN) { bestN = counts[i]; best = i; }
     double R = 0, G = 0, B = 0, N = 0;
     eachEdge([&](size_t p) {
         if (bucket(p) != best) return;
@@ -84,19 +84,23 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
     R /= N; G /= N; B /= N;
 
     const double T = 42;   // how far from the background color still counts as background
-    auto dist = [&](size_t p) {
+    const double T2 = T * T;
+    const double T15_2 = (T * 1.5) * (T * 1.5);
+    const double T25_2 = (T * 2.5) * (T * 2.5);
+    const double T06_2 = (T * 0.6) * (T * 0.6);
+    auto dist2 = [&](size_t p) {
         const double dr = in[p * 4] - R, dg = in[p * 4 + 1] - G, db = in[p * 4 + 2] - B;
-        return std::sqrt(dr * dr + dg * dg + db * db);
+        return dr * dr + dg * dg + db * db;
     };
     auto step = [&](size_t a, size_t b) {
         return std::abs(in[a * 4] - in[b * 4]) + std::abs(in[a * 4 + 1] - in[b * 4 + 1]) +
                std::abs(in[a * 4 + 2] - in[b * 4 + 2]);
     };
     std::vector<uint8_t> bg(n, 0);
-    std::vector<size_t> queue;
+    std::vector<uint32_t> queue;
     queue.reserve(n / 4);
     auto seed = [&](size_t p) {
-        if (!bg[p] && dist(p) < T * 1.5) { bg[p] = 1; queue.push_back(p); }
+        if (!bg[p] && dist2(p) < T15_2) { bg[p] = 1; queue.push_back((uint32_t)p); }
     };
     eachEdge(seed);
     for (size_t qh = 0; qh < queue.size(); ++qh) {
@@ -104,8 +108,8 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
         const int x = (int)(p % w), y = (int)(p / w);
         auto tryN = [&](size_t q) {
             if (bg[q]) return;
-            const double dq = dist(q);
-            if (dq < T || (dq < T * 2.5 && step(p, q) < 18)) { bg[q] = 1; queue.push_back(q); }
+            const double d2 = dist2(q);
+            if (d2 < T2 || (d2 < T25_2 && step(p, q) < 18)) { bg[q] = 1; queue.push_back((uint32_t)q); }
         };
         if (x > 0) tryN(p - 1);
         if (x < w - 1) tryN(p + 1);
@@ -114,7 +118,7 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
     }
     if (holes)
         for (size_t p = 0; p < n; ++p)
-            if (!bg[p] && dist(p) < T * 0.6) bg[p] = 1;
+            if (!bg[p] && dist2(p) < T06_2) bg[p] = 1;
     for (size_t p = 0; p < n; ++p) {
         if (bg[p]) { outAlpha[p] = 0; continue; }
         // Soft edge: pixels touching the background fade by how close to its color they are.
@@ -122,7 +126,7 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
         const bool touches = (x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (y > 0 && bg[p - w]) ||
                              (y < h - 1 && bg[p + w]);
         if (touches) {
-            const double a = std::min(1.0, std::max(0.15, (dist(p) - T * 0.5) / (T * 2)));
+            const double a = std::min(1.0, std::max(0.15, (std::sqrt(dist2(p)) - T * 0.5) / (T * 2)));
             outAlpha[p] = (uint8_t)std::lround(in[p * 4 + 3] * a);
         }
     }
@@ -133,29 +137,31 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
 
 // ---- A small PNG writer: stored (uncompressed) deflate blocks, so no zlib is needed.
 static uint32_t crc32Of(const uint8_t* d, size_t n, uint32_t c = 0xFFFFFFFFu) {
-    static uint32_t table[256];
-    static bool ready = false;
-    if (!ready) {
+    static const std::array<uint32_t, 256> table = [] {
+        std::array<uint32_t, 256> t{};
         for (uint32_t i = 0; i < 256; ++i) {
             uint32_t k = i;
             for (int j = 0; j < 8; ++j) k = (k & 1) ? 0xEDB88320u ^ (k >> 1) : k >> 1;
-            table[i] = k;
+            t[i] = k;
         }
-        ready = true;
-    }
+        return t;
+    }();
     for (size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 255] ^ (c >> 8);
     return c;
 }
 
 uint8_t* logo_encode_png(const uint8_t* rgba, int w, int h, size_t* size) {
     if (!rgba || w <= 0 || h <= 0 || !size) return nullptr;
+    const size_t rawSize = (size_t)h * ((size_t)w * 4 + 1);
     std::string raw;   // each row: filter byte 0, then the pixels
-    raw.reserve((size_t)h * (w * 4 + 1));
+    raw.reserve(rawSize);
     for (int y = 0; y < h; ++y) {
         raw.push_back(0);
         raw.append((const char*)rgba + (size_t)y * w * 4, (size_t)w * 4);
     }
+    const size_t blocks = (raw.size() + 65534) / 65535;
     std::string z;
+    z.reserve(2 + raw.size() + blocks * 5 + 4);
     z.push_back(0x78); z.push_back(0x01);
     size_t pos = 0;
     do {
@@ -167,18 +173,30 @@ uint8_t* logo_encode_png(const uint8_t* rgba, int w, int h, size_t* size) {
         z.append(raw, pos, len);
         pos += len;
     } while (pos < raw.size());
-    uint32_t a = 1, b = 0;   // Adler-32
-    for (unsigned char c : raw) { a = (a + c) % 65521; b = (b + a) % 65521; }
+    uint32_t a = 1, b = 0;   // Adler-32 (batched modulo: 5552 bytes fit before uint32 overflow)
+    const uint8_t* rp = (const uint8_t*)raw.data();
+    size_t rem = raw.size();
+    while (rem > 0) {
+        const size_t chunkLen = std::min<size_t>(rem, 5552);
+        for (size_t i = 0; i < chunkLen; ++i) { a += rp[i]; b += a; }
+        a %= 65521;
+        b %= 65521;
+        rp += chunkLen;
+        rem -= chunkLen;
+    }
     const uint32_t adler = b << 16 | a;
     for (int i = 3; i >= 0; --i) z.push_back((char)(adler >> (i * 8)));
 
-    std::string png("\x89PNG\r\n\x1a\n", 8);
+    std::string png;
+    png.reserve(8 + 25 + 12 + z.size() + 12);
+    png.append("\x89PNG\r\n\x1a\n", 8);
     auto chunk = [&](const char* type, const std::string& data) {
         const uint32_t len = (uint32_t)data.size();
         for (int i = 3; i >= 0; --i) png.push_back((char)(len >> (i * 8)));
-        std::string td = std::string(type, 4) + data;
-        png += td;
-        const uint32_t crc = crc32Of((const uint8_t*)td.data(), td.size()) ^ 0xFFFFFFFFu;
+        png.append(type, 4);
+        png.append(data);
+        uint32_t crc = crc32Of((const uint8_t*)type, 4);
+        crc = crc32Of((const uint8_t*)data.data(), data.size(), crc) ^ 0xFFFFFFFFu;
         for (int i = 3; i >= 0; --i) png.push_back((char)(crc >> (i * 8)));
     };
     std::string ihdr;
