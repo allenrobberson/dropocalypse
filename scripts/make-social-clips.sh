@@ -15,6 +15,8 @@ APP="$ROOT/build-linux/dropocalypse"
 MANIFEST="$1"; AUDIO="$2"; OUT="$3"
 ICON="$ROOT/linux/dropocalypse.png"
 W=${CLIP_W:-576}; H=${CLIP_H:-1024}; FPS=30
+# Encoded size: 1.25x the capture size (720x1280 for the default vertical clips).
+OUT_W=$(( (W * 5 / 4 + 1) / 2 * 2 )); OUT_H=$(( (H * 5 / 4 + 1) / 2 * 2 ))
 WORK="$(mktemp -d)"
 mkdir -p "$OUT"
 
@@ -70,13 +72,13 @@ PY
   aoff=$(python3 -c "print(max(0.0, $cap_epoch - $audio_epoch))")
   ffmpeg -nostdin -v error -y -framerate $FPS -i "$frames/sel/%05d.ppm" -ss "$aoff" -i "$WORK/play.wav" \
     -map 0:v -map 1:a -t "$secs" \
-    -vf "scale=720:1280:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 16 -profile:v high \
+    -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 16 -profile:v high \
     -c:a aac -b:a 192k -af "afade=t=in:d=0.3,afade=t=out:st=$(python3 -c "print($secs-0.8)"):d=0.8" \
     -movflags +faststart "$OUT/$slug.mp4"
   # A still for the image posts.
-  ffmpeg -nostdin -v error -y -i "$frames/sel/$(printf %05d $((secs * FPS / 2))).ppm" -vf scale=1080:1920:flags=lanczos \
+  ffmpeg -nostdin -v error -y -i "$frames/sel/$(printf %05d $((secs * FPS / 2))).ppm" -vf scale=$((OUT_W * 3 / 2)):$((OUT_H * 3 / 2)):flags=lanczos \
     "$OUT/$slug-still.png"
-  ffmpeg -nostdin -v error -y -i "$frames/sel/$(printf %05d $((secs * FPS / 4))).ppm" -vf scale=1080:1920:flags=lanczos \
+  ffmpeg -nostdin -v error -y -i "$frames/sel/$(printf %05d $((secs * FPS / 4))).ppm" -vf scale=$((OUT_W * 3 / 2)):$((OUT_H * 3 / 2)):flags=lanczos \
     "$OUT/$slug-still2.png"
   rm -rf "$frames"
 done 3< "$MANIFEST"

@@ -10,6 +10,18 @@ on:
         description: "Branch with clips.txt and the audio files"
         required: true
         default: "social-assets"
+      manifest:
+        description: "Clip list inside the assets branch"
+        required: false
+        default: "clips.txt"
+      size:
+        description: "Capture size WxH (576x1024 is vertical 9:16; 1024x576 is 16:9)"
+        required: false
+        default: "576x1024"
+      out_dir:
+        description: "Folder in the assets branch the clips are committed to"
+        required: false
+        default: "out"
 
 permissions:
   contents: write
@@ -45,7 +57,10 @@ jobs:
           cp -P build/projectm/lib/libprojectM-4.so* build-linux/
 
       - name: Record the clips
-        run: scripts/make-social-clips.sh assets/clips.txt assets/audio out
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+          SIZE: ${{ inputs.size }}
+        run: CLIP_W="${SIZE%x*}" CLIP_H="${SIZE#*x}" scripts/make-social-clips.sh "assets/$MANIFEST" assets/audio out
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -57,10 +72,12 @@ jobs:
         working-directory: assets
         env:
           ASSETS_BRANCH: ${{ inputs.assets_branch }}
+          OUT_DIR: ${{ inputs.out_dir }}
         run: |
-          rm -rf out && cp -r ../out out
+          case "$OUT_DIR" in ""|*/*|.*) echo "bad out_dir"; exit 1;; esac
+          rm -rf "$OUT_DIR" && cp -r ../out "$OUT_DIR"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add out
+          git add "$OUT_DIR"
           git commit -m "Rendered clips" || exit 0
           git push origin "HEAD:refs/heads/$ASSETS_BRANCH"
