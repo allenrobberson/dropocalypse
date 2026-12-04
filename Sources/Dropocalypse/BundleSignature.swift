@@ -35,11 +35,12 @@ enum BundleSignature {
         process.standardError = pipe
         do {
             try process.run()
-            process.waitUntilExit()
         } catch {
             return (-1, "")
         }
+        // Drain the pipe before waitUntilExit so verbose output can't fill the OS buffer and deadlock.
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
         return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 }

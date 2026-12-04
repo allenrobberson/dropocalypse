@@ -38,15 +38,10 @@ static std::string sha256Hex(const std::string& data) {
         0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
     auto rotr = [](uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
-    std::string msg = data;
-    uint64_t bits = (uint64_t)data.size() * 8;
-    msg.push_back((char)0x80);
-    while (msg.size() % 64 != 56) msg.push_back(0);
-    for (int i = 7; i >= 0; --i) msg.push_back((char)((bits >> (i * 8)) & 0xff));
-    for (size_t off = 0; off < msg.size(); off += 64) {
+    auto compress = [&](const unsigned char* blk) {
         uint32_t w[64];
         for (int i = 0; i < 16; ++i) {
-            const unsigned char* b = (const unsigned char*)msg.data() + off + i * 4;
+            const unsigned char* b = blk + i * 4;
             w[i] = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
         }
         for (int i = 16; i < 64; ++i) {
@@ -65,7 +60,19 @@ static std::string sha256Hex(const std::string& data) {
             hh = gg; gg = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
         }
         h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += gg; h[7] += hh;
-    }
+    };
+    // Stream directly over `data` without copying the whole download buffer.
+    const unsigned char* src = (const unsigned char*)data.data();
+    const size_t full = (data.size() / 64) * 64;
+    for (size_t off = 0; off < full; off += 64) compress(src + off);
+    const size_t rem = data.size() - full;
+    unsigned char tail[128] = {};
+    if (rem > 0) std::memcpy(tail, src + full, rem);
+    tail[rem] = 0x80;
+    const size_t tailBlocks = (rem < 56) ? 1 : 2;
+    const uint64_t bits = (uint64_t)data.size() * 8;
+    for (int i = 0; i < 8; ++i) tail[tailBlocks * 64 - 8 + i] = (unsigned char)((bits >> ((7 - i) * 8)) & 0xff);
+    for (size_t b = 0; b < tailBlocks; ++b) compress(tail + b * 64);
     char out[65];
     for (int i = 0; i < 8; ++i) std::snprintf(out + i * 8, 9, "%08x", h[i]);
     return std::string(out, 64);

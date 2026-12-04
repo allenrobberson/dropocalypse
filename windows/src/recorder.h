@@ -27,6 +27,7 @@
 #include <vector>
 
 struct IMFSinkWriter;
+struct IMFMediaBuffer;
 
 class Recorder {
 public:
@@ -66,10 +67,13 @@ private:
         bool isVideo;
         int64_t time;            // 100 ns units
         int64_t duration;
+        size_t bytes = 0;
+        Microsoft::WRL::ComPtr<IMFMediaBuffer> mediaBuf;
         std::vector<uint8_t> data;
     };
 
     bool createGpuResources(int w, int h);
+    void collectStagingSlot(int slot, int64_t frameLen);
     void worker();
     void enqueue(Job&& j);
     void writeAudioFrames(const int16_t* pcm, uint32_t frames);
@@ -104,11 +108,14 @@ private:
     uint32_t inRate_ = 0;
     int64_t audioFramesWritten_ = 0;
     std::vector<int16_t> audioPending_;
+    size_t audioPendingRead_ = 0;
+    std::vector<int16_t> resampleScratch_;
 
     std::thread worker_;
     std::mutex qMutex_;
     std::condition_variable qCv_;
     std::deque<Job> queue_;
+    size_t videoQueuedBytes_ = 0;
     bool stopWorker_ = false;
     std::function<void(const std::wstring&, bool)> onDone_;
 };

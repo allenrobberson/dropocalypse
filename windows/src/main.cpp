@@ -225,10 +225,13 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
 }
 
 static void writeFile(const std::wstring& path, const std::string& text) {
+    const std::wstring tmp = path + L".tmp";
     FILE* f = nullptr;
-    if (_wfopen_s(&f, path.c_str(), L"wb") != 0 || !f) return;
-    std::fwrite(text.data(), 1, text.size(), f);
+    if (_wfopen_s(&f, tmp.c_str(), L"wb") != 0 || !f) return;
+    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
     std::fclose(f);
+    if (ok) MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    else DeleteFileW(tmp.c_str());
 }
 
 static void resetMotion(RenderSettings& r) {
@@ -680,9 +683,19 @@ static void installWorker() {
     DWORD code = 1;
     bool unpacked = runHidden(L"\"" + std::wstring(sysDir) + L"\\tar.exe\" -xf \"" + zipPath + L"\" -C \"" + outDir + L"\"", code) && code == 0;
     if (!unpacked) {
+        auto psQuote = [](const std::wstring& s) {
+            std::wstring out;
+            out.reserve(s.size());
+            for (wchar_t ch : s) {
+                if (ch == L'\'') out += L"''";
+                else out.push_back(ch);
+            }
+            return out;
+        };
         code = 1;
-        unpacked = runHidden(L"powershell.exe -NoProfile -NonInteractive -Command \"Expand-Archive -LiteralPath '" + zipPath +
-                                 L"' -DestinationPath '" + outDir + L"' -Force\"", code) && code == 0;
+        unpacked = runHidden(L"powershell.exe -NoProfile -NonInteractive -Command \"Expand-Archive -LiteralPath '" +
+                                 psQuote(zipPath) + L"' -DestinationPath '" + psQuote(outDir) + L"' -Force\"", code) &&
+                   code == 0;
     }
     std::wstring newDir = outDir + L"\\Dropocalypse";
     std::wstring newExe = newDir + L"\\Dropocalypse.exe";
@@ -2250,13 +2263,22 @@ static int backgroundPromptSlot() {
 /// Shows the transparent version on the visuals (premultiplied, as the renderer wants it).
 static void showClearBackground(int slot) {
     const LogoImage& o = gBg.original;
-    gBg.clear.resize(o.rgba.size());
-    logo_remove_background(o.rgba.data(), gBg.clear.data(), o.width, o.height, gBg.holes ? 1 : 0);
+    // Loaded logos are premultiplied RGBA; un-premultiply into straight alpha before removing the
+    // background so edge colors aren't darkened twice and saved PNGs carry standard straight alpha.
+    std::vector<uint8_t> straight = o.rgba;
+    for (size_t p = 0; p + 3 < straight.size(); p += 4) {
+        const unsigned a = straight[p + 3];
+        if (a > 0 && a < 255) {
+            for (int c = 0; c < 3; ++c) straight[p + c] = (uint8_t)std::min(255u, (straight[p + c] * 255u + a / 2u) / a);
+        }
+    }
+    gBg.clear.resize(straight.size());
+    logo_remove_background(straight.data(), gBg.clear.data(), o.width, o.height, gBg.holes ? 1 : 0);
     LogoImage img;
     img.width = o.width;
     img.height = o.height;
     img.rgba = gBg.clear;
-    for (size_t p = 0; p < img.rgba.size(); p += 4) {
+    for (size_t p = 0; p + 3 < img.rgba.size(); p += 4) {
         const unsigned a = img.rgba[p + 3];
         for (int c = 0; c < 3; ++c) img.rgba[p + c] = (uint8_t)((img.rgba[p + c] * a + 127) / 255);
     }
@@ -3517,8 +3539,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdLine, int nCmdShow) {
 
         if (g.settings.controlsDetached) g.toolbarVisible = false;
         const bool notice = nowSeconds() < g.recordNoticeUntil || !g.errorMessage.empty() || !g.audio.isRunning() ||
-                            gBg.active;
-        const bool needUi = uiFrameNeeded(g.toolbarVisible, false, notice,
+                            gBg.active || g.whatsNewOpen;
+        const bool needUi = uiFrameNeeded(g.toolbarVisible || g.toolbarAnim >= 0.01f, false, notice,
                                           !g.settings.privacyNoticeSeen && !kStoreEdition);
         if (!needUi) {
             renderControlsWindow();

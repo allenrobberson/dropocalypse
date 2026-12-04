@@ -42,18 +42,24 @@ public enum OverlayLayout {
         if n == 1 { return Slot(cx: 0, cy: 0, maxHalfW: aspect * 0.95, maxHalfH: 0.95) }
         let spanFrac: Float = 0.86
         let gapFrac: Float = 0.86
-        let w: [Float] = (0..<n).map { k in k < weights.count ? clampItemScale(weights[k]) : 1 }
-        let total = w.reduce(0, +)
-        let before = w[0..<i].reduce(0, +)
+        var total: Float = 0
+        var before: Float = 0
+        var wi: Float = 1
+        for k in 0..<n {
+            let wk: Float = k < weights.count ? clampItemScale(weights[k]) : 1
+            total += wk
+            if k < i { before += wk }
+            if k == i { wi = wk }
+        }
         if aspect >= 1 {
             let span = 2 * aspect * spanFrac
-            let cell = span * w[i] / total
+            let cell = span * wi / total
             let start = -span * 0.5 + span * before / total
             return Slot(cx: start + cell * 0.5, cy: 0,
                         maxHalfW: cell * 0.5 * gapFrac, maxHalfH: 0.9)
         }
         let span = 2 * spanFrac
-        let cell = span * w[i] / total
+        let cell = span * wi / total
         let start = span * 0.5 - span * before / total
         return Slot(cx: 0, cy: start - cell * 0.5,
                     maxHalfW: aspect * 0.92, maxHalfH: cell * 0.5 * gapFrac)
@@ -88,14 +94,15 @@ public enum OverlayLayout {
         }
     }
 
+    private static let motionVariants: [MotionVariant] = [
+        MotionVariant(delay: 0, side: 1, phase: 0, amount: 1),
+        MotionVariant(delay: 0.045, side: -1, phase: 1.7, amount: 0.92),
+        MotionVariant(delay: 0.020, side: 1, phase: 3.1, amount: 1.06),
+        MotionVariant(delay: 0.065, side: -1, phase: 4.6, amount: 0.96),
+    ]
+
     public static func motionVariant(_ index: Int) -> MotionVariant {
-        let v: [MotionVariant] = [
-            MotionVariant(delay: 0, side: 1, phase: 0, amount: 1),
-            MotionVariant(delay: 0.045, side: -1, phase: 1.7, amount: 0.92),
-            MotionVariant(delay: 0.020, side: 1, phase: 3.1, amount: 1.06),
-            MotionVariant(delay: 0.065, side: -1, phase: 4.6, amount: 0.96),
-        ]
-        return v[max(index, 0) % maxItems]
+        motionVariants[max(index, 0) % maxItems]
     }
 
     /// Text item colors (0xRRGGBB) and names, in the order the color buttons show them.
@@ -111,7 +118,15 @@ public enum OverlayLayout {
     /// Text is stored on one line: line breaks become spaces, it is trimmed and capped at
     /// 60 characters.
     public static func cleanText(_ s: String) -> String {
-        let oneLine = s.map { ($0 == "\n" || $0 == "\r" || $0 == "\t" || $0 == "\r\n") ? " " : String($0) }.joined()
+        var oneLine = String()
+        oneLine.reserveCapacity(min(s.count, 120))
+        for ch in s {
+            if ch == "\n" || ch == "\r" || ch == "\t" || ch == "\r\n" {
+                oneLine.append(" ")
+            } else {
+                oneLine.append(ch)
+            }
+        }
         let trimmed = oneLine.trimmingCharacters(in: .whitespaces)
         return String(trimmed.prefix(60))
     }

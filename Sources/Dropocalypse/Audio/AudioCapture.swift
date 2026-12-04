@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreAudio
 import AudioToolbox
@@ -56,7 +57,12 @@ final class AudioCapture: ObservableObject {
     }
 
     init() {
+        RecordingAudioTap.warmUp()
         refreshDevices()
+    }
+
+    deinit {
+        stop()
     }
 
     // MARK: Devices
@@ -80,8 +86,9 @@ final class AudioCapture: ObservableObject {
             startEngine()
         case .notDetermined:
             statusText = "Waiting for microphone permission…"
-            AVCaptureDevice.requestAccess(for: .audio) { granted in
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
                 DispatchQueue.main.async {
+                    guard let self, self.selectedUID == deviceUID else { return }
                     if granted { self.startEngine() } else { self.markDenied() }
                 }
             }
@@ -95,6 +102,9 @@ final class AudioCapture: ObservableObject {
         restartWork = nil
         configWork?.cancel()
         configWork = nil
+        watchWork?.cancel()
+        watchWork = nil
+        pendingOutputChange = false
         if #available(macOS 14.2, *) { (tap as? ProcessTap)?.stop() }
         tap = nil
         tapWatcher = nil
@@ -311,8 +321,16 @@ final class AudioCapture: ObservableObject {
         let outputChanged = pendingOutputChange
         pendingOutputChange = false
         let current = tapProcesses
+        // Snapshot NSWorkspace running applications on the main thread before scanning Core Audio off-main.
+        let me = Bundle.main.bundleIdentifier
+        let myPid = getpid()
+        let runningApps: [(bundleID: String, name: String)] = NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, let key = app.bundleIdentifier,
+                  key != me, app.processIdentifier != myPid else { return nil }
+            return (key, app.localizedName ?? key)
+        }
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let apps = ProcessTap.audioApps()
+            let apps = ProcessTap.audioApps(runningApps: runningApps)
             var processesChanged = false
             if uid != Self.allMacAudioTag {
                 let bundleID = String(uid.dropFirst("tap:app:".count))
@@ -441,8 +459,10 @@ final class ExtractorBox: @unchecked Sendable {
         var channels = 0
         for i in 0..<count { mono[i] = 0 }
         for buffer in list {
-            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            guard let raw = buffer.mData else { continue }
             let stride = max(1, Int(buffer.mNumberChannels))
+            guard Int(buffer.mDataByteSize) >= (offset + count) * stride * MemoryLayout<Float>.size else { continue }
+            let data = raw.assumingMemoryBound(to: Float.self)
             for c in 0..<stride {
                 for i in 0..<count { mono[i] += data[(offset + i) * stride + c] }
                 channels += 1

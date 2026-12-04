@@ -87,7 +87,7 @@ enum LogoTexture {
     }
 
     /// Shown until the user picks their own logo.
-    static func placeholder(device: MTLDevice) -> MTLTexture? {
+    static func placeholder(device: MTLDevice, queue: MTLCommandQueue) -> MTLTexture? {
         let w = 1024, h = 400
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
@@ -113,7 +113,6 @@ enum LogoTexture {
         sub.draw(in: CGRect(x: 0, y: 70, width: w, height: 70))
 
         NSGraphicsContext.restoreGraphicsState()
-        guard let queue = device.makeCommandQueue() else { return nil }
         return upload(ctx, device: device, queue: queue)
     }
 
@@ -122,7 +121,7 @@ enum LogoTexture {
         let w = ctx.width, h = ctx.height
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: true)
         d.usage = [.shaderRead]
-        d.storageMode = .managed
+        d.storageMode = device.hasUnifiedMemory ? .shared : .managed
         guard let tex = device.makeTexture(descriptor: d) else { return nil }
         tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: data, bytesPerRow: ctx.bytesPerRow)
 
@@ -130,7 +129,6 @@ enum LogoTexture {
             blit.generateMipmaps(for: tex)
             blit.endEncoding()
             cb.commit()
-            cb.waitUntilCompleted()
         }
         return tex
     }

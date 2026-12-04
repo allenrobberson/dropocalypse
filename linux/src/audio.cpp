@@ -136,24 +136,34 @@ FeatureExtractor::FeatureExtractor(double sr)
 
 void FeatureExtractor::process(const float* samples, int count, AudioAnalysis& out) {
     if (count <= 0) return;
+    out.pushBlock(samples, count);
     float sens = std::max(0.05f, out.sensitivity.load(std::memory_order_relaxed));
     float floorLevel = 0.004f / sens;
-    float b = 0, m = 0, t = 0, l = 0, bn = 0, mn = 0, tn = 0;
+    float b = 0, m = 0, t = 0, l = 0;
 
     for (int i = 0; i < count; ++i) {
         float x = samples[i];
-        out.push(x);
         float low = bassLP2_.process(bassLP1_.process(x));
         float belowMid = midLP2_.process(midLP1_.process(x));
         b = bassEnv_.process(low);
         m = midEnv_.process(belowMid - low);
         t = trebleEnv_.process(x - belowMid);
         l = levelEnv_.process(x);
-        bn = bassAGC_.normalize(b, floorLevel);
-        mn = midAGC_.normalize(m, floorLevel * 0.6f);
-        tn = trebleAGC_.normalize(t, floorLevel * 0.4f);
+        bassAGC_.peak = std::max(b, bassAGC_.peak * bassAGC_.decay);
+        midAGC_.peak = std::max(m, midAGC_.peak * midAGC_.decay);
+        trebleAGC_.peak = std::max(t, trebleAGC_.peak * trebleAGC_.decay);
         bassAverage_ += (b - bassAverage_) * averageCoef_;
     }
+    auto flushDenorm = [](Biquad& f) {
+        if (std::fabs(f.z1) < 1e-20f) f.z1 = 0;
+        if (std::fabs(f.z2) < 1e-20f) f.z2 = 0;
+    };
+    flushDenorm(bassLP1_); flushDenorm(bassLP2_);
+    flushDenorm(midLP1_);  flushDenorm(midLP2_);
+
+    float bn = b / std::max(bassAGC_.peak, floorLevel);
+    float mn = m / std::max(midAGC_.peak, floorLevel * 0.6f);
+    float tn = t / std::max(trebleAGC_.peak, floorLevel * 0.4f);
     out.publish(bn, mn, tn, std::min(1.0f, l * 2));
 
     samplesSinceBeat_ += count;

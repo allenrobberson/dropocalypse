@@ -74,10 +74,15 @@ static float3 chromeField(float2 uv, float time, float bass, float mid, float as
     float3 r = reflect(float3(0.0, 0.0, -1.0), n);
     float3 tint = 0.5 + 0.5 * cos(6.2831853 * (hue + float3(0.0, 0.33, 0.67)));
     float3 sky = mix(float3(0.03, 0.03, 0.05), float3(0.92, 0.95, 1.0), smoothstep(-0.15, 0.7, r.y));
-    float horizon = exp(-pow((r.y - 0.08) * 8.0, 2.0));
+    float hyTerm = (r.y - 0.08) * 8.0;
+    float horizon = exp(-(hyTerm * hyTerm));
     float3 col = sky * mix(float3(1.0), tint, 0.35) + horizon * mix(float3(1.0), tint, 0.6) * 1.2;
     col += pow(1.0 - saturate(n.z), 1.5) * tint * 0.8;
-    col += pow(saturate(r.x * 0.5 + r.y * 0.8), 24.0) * 1.5;
+    float sp = saturate(r.x * 0.5 + r.y * 0.8);
+    float sp2 = sp * sp;
+    float sp4 = sp2 * sp2;
+    float sp8 = sp4 * sp4;
+    col += sp8 * sp8 * sp8 * 1.5;
     return col * (0.85 + bass * 0.3);
 }
 
@@ -151,7 +156,10 @@ static float3 kaleidoField(float2 uv, float time, float bass, float mid, float t
     float tile = smoothstep(0.48, 0.16, max(cell.x, cell.y));
     float grid = smoothstep(0.08, 0.0, min(cell.x, cell.y));
     float r = length(p4);
-    float rings = pow(abs(sin(r * (7.5 + treble * 10.0) - time * (0.55 + bass * 0.8))), 10.0);
+    float rs = abs(sin(r * (7.5 + treble * 10.0) - time * (0.55 + bass * 0.8)));
+    float rs2 = rs * rs;
+    float rs4 = rs2 * rs2;
+    float rings = rs4 * rs4 * rs2;
 
     float hueT = n * 0.62 + n2 * 0.28 + time * 0.02 + r * 0.06 + mid * 0.12;
     float3 col = neonPalette(hueT);
@@ -178,6 +186,12 @@ static float3 hueRotate(float3 c, float ca, float sa) {
 fragment float4 fs_warp(FSOut in [[stage_in]],
                         texture2d<half> prev [[texture(0)]],
                         constant WarpUniforms& u [[buffer(0)]]) {
+    // Liquid Chrome replaces the entire feedback buffer; skip the 5-tap blur and warp math.
+    if (u.chrome >= 0.999) {
+        float2 cu = float2(in.uv.x, 1.0 - in.uv.y);
+        return float4(max(chromeField(cu, u.time, u.bass, u.mid, u.aspect, u.chromeHue), float3(0.0)), 1.0);
+    }
+
     constexpr sampler s(filter::linear, address::clamp_to_zero);
 
     float2 p = in.uv - 0.5;
@@ -201,9 +215,11 @@ fragment float4 fs_warp(FSOut in [[stage_in]],
     p = float2(u.rotCos * p.x - u.rotSin * p.y, u.rotSin * p.x + u.rotCos * p.y);
     p /= u.zoom;
 
-    float t = u.time * u.warpSpeed;
-    p += u.warpAmount * float2(sin(p.y * u.warpScale + t),
-                               cos(p.x * u.warpScale * 1.13 - t * 0.87));
+    if (u.warpAmount != 0.0) {
+        float t = u.time * u.warpSpeed;
+        p += u.warpAmount * float2(sin(p.y * u.warpScale + t),
+                                   cos(p.x * u.warpScale * 1.13 - t * 0.87));
+    }
     p -= float2(u.driftX, u.driftY);
 
     p.x /= u.aspect;
@@ -219,7 +235,9 @@ fragment float4 fs_warp(FSOut in [[stage_in]],
                 + prev.sample(s, uv + float2(0.0, tx.y)).rgb
                 + prev.sample(s, uv - float2(0.0, tx.y)).rgb) * 0.1h;
 
-    float3 c = hueRotate(float3(blur), u.hueCos, u.hueSin) * u.decay;
+    float3 c = (u.hueSin != 0.0 || u.hueCos < 0.9999)
+        ? hueRotate(float3(blur), u.hueCos, u.hueSin) * u.decay
+        : float3(blur) * u.decay;
 
     if (u.plasma > 0.0) {
         float2 q = (in.uv - 0.5) * float2(u.aspect, 1.0) * 3.0;
@@ -434,9 +452,12 @@ struct PresentUniforms {
 };
 
 static half3 presentBase(texture2d<half> tex, texture2d<half> milk, sampler s, float2 uv, float milkMix) {
-    half3 base = tex.sample(s, uv).rgb;
-    if (milkMix > 0.0) {
+    if (milkMix >= 0.999) {
         // projectM draws with OpenGL, whose rows run bottom to top.
+        return milk.sample(s, float2(uv.x, 1.0 - uv.y)).rgb;
+    }
+    half3 base = tex.sample(s, uv).rgb;
+    if (milkMix > 0.001) {
         half3 m = milk.sample(s, float2(uv.x, 1.0 - uv.y)).rgb;
         base = mix(base, m, half(milkMix));
     }
@@ -522,11 +543,42 @@ fragment float4 fs_logo(LogoOut in [[stage_in]],
     float3 tinted = mix(c.rgb, float3(u.r, u.g, u.b) * c.a, u.tintAmount);
     return float4(tinted, c.a) * u.opacity;
 }
-// ---------------------------------------------------------------- recording
-// Copies the finished frame into the recording's pixel buffer (scaled to the viewport).
-fragment float4 fs_blit(FSOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {
-    constexpr sampler s(filter::linear, address::clamp_to_edge);
-    return float4(tex.sample(s, in.uv).rgb, 1.0);
+
+// Instanced logo quad pass: draws all Kinetic Text copies in a single draw call.
+struct LogoInstOut {
+    float4 position [[position]];
+    float2 uv;
+    float  opacity;
+    float  mipBias;
+    float3 tint;
+    float  tintAmount;
+};
+
+vertex LogoInstOut vs_logo_instanced(uint vid [[vertex_id]],
+                                     uint iid [[instance_id]],
+                                     constant LogoUniforms* inst [[buffer(0)]]) {
+    constant LogoUniforms& u = inst[iid];
+    float2 corner = float2((vid & 1) ? 1.0 : -1.0, (vid & 2) ? 1.0 : -1.0);
+    float2 local = corner * float2(u.hx, u.hy);
+    float c = cos(u.rotation);
+    float s = sin(u.rotation);
+    float2 p = float2(c * local.x - s * local.y, s * local.x + c * local.y) + float2(u.cx, u.cy);
+    LogoInstOut o;
+    o.position = float4(p.x / u.aspect, p.y, 0.0, 1.0);
+    o.uv = float2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5);
+    o.opacity = u.opacity;
+    o.mipBias = u.mipBias;
+    o.tint = float3(u.r, u.g, u.b);
+    o.tintAmount = u.tintAmount;
+    return o;
+}
+
+fragment float4 fs_logo_instanced(LogoInstOut in [[stage_in]],
+                                  texture2d<float> tex [[texture(0)]]) {
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_zero);
+    float4 c = tex.sample(s, in.uv, bias(in.mipBias)); // premultiplied alpha
+    float3 tinted = mix(c.rgb, in.tint * c.a, in.tintAmount);
+    return float4(tinted, c.a) * in.opacity;
 }
 
 // METAL-END

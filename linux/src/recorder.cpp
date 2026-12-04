@@ -120,14 +120,13 @@ bool Recorder::start(const std::wstring& path, int qualityIndex, bool portrait, 
     }
 
     int pipeFd[2];
-    if (pipe(pipeFd) != 0) {
+    if (pipe2(pipeFd, O_CLOEXEC) != 0) {
         unlink(fifoPath_.c_str());
         rmdir(tmpDir_.c_str());
         releaseGpu();
         error = L"Couldn't start ffmpeg.";
         return false;
     }
-    fcntl(pipeFd[1], F_SETFD, FD_CLOEXEC);
 
     std::string size = std::to_string(width_) + "x" + std::to_string(height_);
     std::string rate = std::to_string(fps_);
@@ -139,7 +138,7 @@ bool Recorder::start(const std::wstring& path, int qualityIndex, bool portrait, 
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "rgba", "-s", size, "-framerate", rate, "-i", "pipe:0",
         "-f", "s16le", "-ar", std::to_string(kAudioRate), "-ac", "2", "-i", fifoPath_,
-        "-vf", "vflip,format=yuv420p",
+        "-vf", "format=yuv420p",
         "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-b:v", bitrate, "-maxrate", bitrate,
         "-bufsize", bufsize, "-g", gop,
         "-c:a", "aac", "-b:a", "192k",
@@ -173,6 +172,7 @@ bool Recorder::start(const std::wstring& path, int qualityIndex, bool portrait, 
     {
         std::lock_guard<std::mutex> l(vMutex_);
         vQueue_.clear();
+        vQueuedBytes_ = 0;
         vStop_ = false;
     }
     {
@@ -216,7 +216,8 @@ void Recorder::captureFrame(int winW, int winH, float cx, float cy, float cw, fl
     if (slots <= 0) return;                 // the screen draws faster than the video's frame rate
     slots = std::min<int64_t>(slots, fps_); // after a long stall, don't flood the encoder
 
-    // Letterboxed copy of the window into the video framebuffer (rows bottom-up, flipped by ffmpeg).
+    // Letterboxed copy of the window into the video framebuffer, flipped top-down on the GPU so
+    // ffmpeg doesn't have to vflip every frame on the CPU.
     float scale = std::min((float)width_ / srcW, (float)height_ / srcH);
     int dw = (int)std::lround(srcW * scale), dh = (int)std::lround(srcH * scale);
     int dx = (width_ - dw) / 2, dy = (height_ - dh) / 2;
@@ -225,7 +226,7 @@ void Recorder::captureFrame(int winW, int winH, float cx, float cy, float cw, fl
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glBlitFramebuffer(sx0, sy0, sx0 + srcW, sy0 + srcH, dx, dy, dx + dw, dy + dh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBlitFramebuffer(sx0, sy0, sx0 + srcW, sy0 + srcH, dx, dy + dh, dx + dw, dy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
 
     // Start reading this frame into the next pixel buffer...
     int slot = pboNext_;
@@ -236,15 +237,18 @@ void Recorder::captureFrame(int winW, int winH, float cx, float cy, float cw, fl
         const uint8_t* px = (const uint8_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)width_ * height_ * 4,
                                                               GL_MAP_READ_BIT);
         if (px) {
-            std::vector<uint8_t> frame(px, px + (size_t)width_ * height_ * 4);
+            const size_t frameBytes = (size_t)width_ * height_ * 4;
+            auto frame = std::make_shared<std::vector<uint8_t>>(px, px + frameBytes);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
             std::lock_guard<std::mutex> l(vMutex_);
-            for (int k = 0; k < pboSlots_[slot]; ++k) {
-                if (k + 1 < pboSlots_[slot]) vQueue_.push_back(frame);
-                else vQueue_.push_back(std::move(frame));
+            vQueue_.push_back({std::move(frame), pboSlots_[slot]});
+            vQueuedBytes_ += frameBytes;
+            // Don't let a slow disk eat all the memory: cap buffered video at ~256 MB.
+            static constexpr size_t kMaxVideoQueueBytes = 256u * 1024u * 1024u;
+            while (vQueuedBytes_ > kMaxVideoQueueBytes && vQueue_.size() > 1) {
+                vQueuedBytes_ -= vQueue_.front().bytes->size();
+                vQueue_.pop_front();
             }
-            // Don't let a slow disk eat all the memory: drop the oldest frames past ~1 s.
-            while ((int)vQueue_.size() > fps_ * 2) vQueue_.pop_front();
         }
         slotsWritten_ += pboSlots_[slot];
         pboSlots_[slot] = 0;
@@ -260,8 +264,11 @@ void Recorder::captureFrame(int winW, int winH, float cx, float cy, float cw, fl
 }
 
 void Recorder::pushAudio(const float* stereo, uint32_t frames, uint32_t rate) {
-    if (!recording_ || rate == 0) return;
+    if (!recording_ || failed_ || rate == 0) return;
     std::lock_guard<std::mutex> l(aMutex_);
+    // Cap buffered audio (~2 s stereo) so a failed ffmpeg can never leak unbounded memory.
+    static constexpr size_t kMaxPendingSamples = kAudioRate * 4;
+    if (aPending_.size() >= kMaxPendingSamples) return;
     // Linear resample to 48 kHz.
     double step = (double)rate / kAudioRate;
     for (uint32_t i = 0; i < frames; ++i) {
@@ -297,15 +304,18 @@ static bool writeAll(int fd, const void* data, size_t size) {
 
 void Recorder::videoWorker() {
     for (;;) {
-        std::vector<uint8_t> frame;
+        VideoFrame frame;
         {
             std::unique_lock<std::mutex> l(vMutex_);
             vCv_.wait(l, [&] { return vStop_ || !vQueue_.empty(); });
             if (vQueue_.empty()) break;   // stopping and drained
             frame = std::move(vQueue_.front());
             vQueue_.pop_front();
+            vQueuedBytes_ -= frame.bytes->size();
         }
-        if (!failed_ && !writeAll(videoFd_, frame.data(), frame.size())) failed_ = true;
+        for (int k = 0; k < frame.repeats && !failed_; ++k) {
+            if (!writeAll(videoFd_, frame.bytes->data(), frame.bytes->size())) failed_ = true;
+        }
     }
     close(videoFd_);
     videoFd_ = -1;
@@ -314,11 +324,12 @@ void Recorder::videoWorker() {
 
 void Recorder::audioWorker() {
     // Wait for ffmpeg to open the FIFO for reading, without blocking: if ffmpeg fails before it
-    // gets there, Stop and Quit must not hang. Give up 5 seconds after Stop.
+    // gets there, Stop and Quit must not hang. Give up immediately on failure or 5s after Stop.
     int fd = -1;
     std::chrono::steady_clock::time_point stopAt{};
     for (;;) {
-        fd = open(fifoPath_.c_str(), O_WRONLY | O_NONBLOCK);
+        if (failed_) break;
+        fd = open(fifoPath_.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd >= 0 || errno != ENXIO) break;
         {
             std::lock_guard<std::mutex> l(aMutex_);
@@ -339,10 +350,11 @@ void Recorder::audioWorker() {
         bool stopping;
         {
             std::unique_lock<std::mutex> l(aMutex_);
-            aCv_.wait_for(l, std::chrono::milliseconds(50), [&] { return aStop_ || !aPending_.empty(); });
+            aCv_.wait_for(l, std::chrono::milliseconds(50), [&] { return aStop_ || failed_ || !aPending_.empty(); });
             chunk.swap(aPending_);
-            stopping = aStop_;
+            stopping = aStop_ || failed_;
         }
+        if (failed_) break;
         // Keep the sound in step with the clock: if no audio arrived for a while, write silence.
         // At most one second per pass, so a long stall (a sleeping laptop) catches up in steps
         // instead of building minutes of silence in memory at once.
@@ -373,10 +385,12 @@ void Recorder::stop(std::function<void(const std::wstring&, bool)> onDone) {
         const uint8_t* px = (const uint8_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)width_ * height_ * 4,
                                                               GL_MAP_READ_BIT);
         if (px) {
-            std::vector<uint8_t> frame(px, px + (size_t)width_ * height_ * 4);
+            const size_t frameBytes = (size_t)width_ * height_ * 4;
+            auto frame = std::make_shared<std::vector<uint8_t>>(px, px + frameBytes);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
             std::lock_guard<std::mutex> l(vMutex_);
-            for (int i = 0; i < pboSlots_[slot]; ++i) vQueue_.push_back(frame);
+            vQueue_.push_back({std::move(frame), pboSlots_[slot]});
+            vQueuedBytes_ += frameBytes;
         }
         pboSlots_[slot] = 0;
     }

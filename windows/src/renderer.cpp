@@ -1348,6 +1348,25 @@ private:
 };
 
 
+static bool waveUsesCpuGeometry(WaveStyle w) {
+    switch (w) {
+    case WaveStyle::Circle:
+    case WaveStyle::TwinRings:
+    case WaveStyle::Line:
+    case WaveStyle::VerticalLine:
+    case WaveStyle::Bars:
+    case WaveStyle::RadialBars:
+    case WaveStyle::SpiralDots:
+    case WaveStyle::Lissajous:
+    case WaveStyle::LiquidChrome:
+    case WaveStyle::KineticText:
+    case WaveStyle::Milkdrop:
+        return false;
+    default:
+        return true;
+    }
+}
+
 // `g` is blended additively (glowing light); `over` is drawn first with normal alpha blending.
 static void drawWave(const VisualScene& scene, const AudioSnapshot& audio, const Spectrum& sp, float t, float dt,
                      V2 logoCenter, float logoRadius, StyleFX& fx, GeometryBuilder& g, GeometryBuilder& over) {
@@ -1439,13 +1458,16 @@ bool Renderer::init(ID3D11Device* device, ID3D11DeviceContext* ctx, std::wstring
     device_->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vsLogo_);
     if (!compile("vs_geom", "vs_5_0", b, error)) return false;
     device_->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vsGeom_);
-    if (!compile("vs_signal", "vs_5_0", b, error)) return false;
-    device_->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vsSignal_);
     D3D11_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
-    device_->CreateInputLayout(layout, 2, b->GetBufferPointer(), b->GetBufferSize(), &geomLayout_);
+    if (FAILED(device_->CreateInputLayout(layout, 2, b->GetBufferPointer(), b->GetBufferSize(), &geomLayout_))) {
+        error = L"CreateInputLayout failed for vs_geom";
+        return false;
+    }
+    if (!compile("vs_signal", "vs_5_0", b, error)) return false;
+    device_->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &vsSignal_);
 
     if (!compile("fs_warp", "ps_5_0", b, error)) return false;
     device_->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &psWarp_);
@@ -1973,18 +1995,24 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     }
 
     // ---- Pass 2: shapes (solid "over" shapes first, then glowing additive ones) ----
-    D3D11_MAPPED_SUBRESOURCE mapped;
     int additiveCount = 0, overCount = 0;
-    if (SUCCEEDED(ctx_->Map(vertexBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-        GeomVertex* verts = (GeomVertex*)mapped.pData;
-        GeometryBuilder g{verts, AdditiveCapacity, aspect};
-        GeometryBuilder over{verts + AdditiveCapacity, MaxVertices - AdditiveCapacity, aspect};
-        // Styles built around the logo (Bass Ring, Particle Storm, Lightning) follow the first item.
-        float logoRadius = st.showLogo ? firstRadius : 0.0f;
-        drawWave(scene, audio, spectrum_, t, dt, V2{lus[0].cx, lus[0].cy}, logoRadius, *fx_, g, over);
-        additiveCount = g.count;
-        overCount = over.count;
-        ctx_->Unmap(vertexBuffer_.Get(), 0);
+    if (waveUsesCpuGeometry(scene.wave)) {
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        if (SUCCEEDED(ctx_->Map(vertexBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+            GeomVertex* verts = (GeomVertex*)mapped.pData;
+            GeometryBuilder g{verts, AdditiveCapacity, aspect};
+            GeometryBuilder over{verts + AdditiveCapacity, MaxVertices - AdditiveCapacity, aspect};
+            // Styles built around the logo (Bass Ring, Particle Storm, Lightning) follow the first item.
+            float logoRadius = st.showLogo ? firstRadius : 0.0f;
+            drawWave(scene, audio, spectrum_, t, dt, V2{lus[0].cx, lus[0].cy}, logoRadius, *fx_, g, over);
+            additiveCount = g.count;
+            overCount = over.count;
+            ctx_->Unmap(vertexBuffer_.Get(), 0);
+        }
+    } else {
+        FXFrame beatOnly{scene, audio, spectrum_.bands, Spectrum::BandCount, t, dt, aspect,
+                         V2{lus[0].cx, lus[0].cy}, 0.0f, Palette{0, 1, 1}};
+        fx_->begin(beatOnly);
     }
     if (additiveCount > 0 || overCount > 0) {
         UINT stride = sizeof(GeomVertex), offset = 0;
@@ -2005,26 +2033,30 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     drawGpuSignal(scene, audio, t, aspect);
 
     ID3D11Buffer* cb2 = logoCB_.Get();
-    ID3D11ShaderResourceView* logoSRV = nullptr;
-    auto drawLogo = [&](const LogoCB& data, ID3D11BlendState* blend) {
-        updateCB(ctx_, logoCB_.Get(), data);
+    ID3D11ShaderResourceView* boundLogoSRV = nullptr;
+    auto beginLogoPass = [&](ID3D11BlendState* blend) {
         ctx_->IASetInputLayout(nullptr);
         ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         ctx_->VSSetShader(vsLogo_.Get(), nullptr, 0);
         ctx_->PSSetShader(psLogo_.Get(), nullptr, 0);
         ctx_->VSSetConstantBuffers(2, 1, &cb2);
         ctx_->PSSetConstantBuffers(2, 1, &cb2);
-        ctx_->PSSetShaderResources(0, 1, &logoSRV);
         ctx_->OMSetBlendState(blend, nullptr, 0xffffffff);
-        ctx_->Draw(4, 0);
-        ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        boundLogoSRV = nullptr;
     };
-    // One item: whole, or shape by shape when logo layers are on.
-    auto drawItem = [&](int i, const LogoCB& data, ID3D11BlendState* blend) {
+    auto drawLogoQuad = [&](const LogoCB& data, ID3D11ShaderResourceView* srv) {
+        updateCB(ctx_, logoCB_.Get(), data);
+        if (srv != boundLogoSRV) {
+            ctx_->PSSetShaderResources(0, 1, &srv);
+            boundLogoSRV = srv;
+        }
+        ctx_->Draw(4, 0);
+    };
+    // One item: whole, or shape by shape when logo layers are on (caller must call beginLogoPass).
+    auto drawItem = [&](int i, const LogoCB& data) {
         const ItemLayers& il = layers_[i];
         if (!st.layers.any() || il.srv.size() < 2) {
-            logoSRV = logoSRV_[i].Get();
-            drawLogo(data, blend);
+            drawLogoQuad(data, logoSRV_[i].Get());
             return;
         }
         for (size_t l = 0; l < il.srv.size(); ++l) {
@@ -2032,20 +2064,20 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
                                     il.v1[l], il.motion.pose(l));
             LogoCB lc = data;
             lc.cx = q.cx; lc.cy = q.cy; lc.hx = q.hx; lc.hy = q.hy; lc.rotation = q.rotation;
-            logoSRV = il.srv[l].Get();
-            drawLogo(lc, blend);
+            drawLogoQuad(lc, il.srv[l].Get());
         }
     };
 
     if (st.showLogo && st.logoTrails) {
+        beginLogoPass(blendPremul_.Get());
         for (int i = 0; i < items; ++i) {
-            logoSRV = logoSRV_[i].Get();
-            if (!logoSRV) continue;
+            if (!logoSRV_[i]) continue;
             LogoCB tu = lus[i];
             tu.opacity = 0.18f;
             tu.tintAmount = 0.6f;
-            drawItem(i, tu, blendPremul_.Get());
+            drawItem(i, tu);
         }
+        ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     }
 
     // ---- Pass 3: composite to the screen. Portrait is a centered 9:16 viewport; bars stay black. ----
@@ -2071,59 +2103,75 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     ctx_->PSSetShaderResources(0, 2, nullPair);
 
     // ---- Kinetic Text: rows of the first logo or text item sliding across, the beat lighting a row ----
-    if (kineticMix > 0.001f && logoSRV_[0]) {
-        logoSRV = logoSRV_[0].Get();
-        KineticRow rows[kKineticRows];
-        const int rowCount = kineticRows(rows, t, aspect, logoAspect_[0], audio.beatCount, glitchPulse_, audio.bass);
-        for (int r = 0; r < rowCount; ++r) {
-            const KineticRow& row = rows[r];
-            Rgb rc = hsv(scene.baseHue + t * scene.hueSpeed + r * 0.07f, 0.75f, 1);
-            for (int c = 0; c < row.copies; ++c) {
-                LogoCB kc{};
-                kc.cx = row.x0 + c * row.spacing;
-                kc.cy = row.y;
-                kc.hx = row.hx;
-                kc.hy = row.hy;
-                kc.aspect = aspect;
-                kc.r = rc.r; kc.g = rc.g; kc.b = rc.b;
-                kc.tintAmount = 0.85f;
-                kc.mipBias = 0.5f;
-                kc.opacity = row.opacity * kineticMix;
-                drawLogo(kc, blendAdd_.Get());
+    const bool hasKinetic = kineticMix > 0.001f && logoSRV_[0];
+    const bool hasGlow = st.showLogo && st.glow > 0.01f;
+    if (hasKinetic || hasGlow) {
+        beginLogoPass(blendAdd_.Get());
+        if (hasKinetic) {
+            KineticRow rows[kKineticRows];
+            const int rowCount = kineticRows(rows, t, aspect, logoAspect_[0], audio.beatCount, glitchPulse_, audio.bass);
+            for (int r = 0; r < rowCount; ++r) {
+                const KineticRow& row = rows[r];
+                Rgb rc = hsv(scene.baseHue + t * scene.hueSpeed + r * 0.07f, 0.75f, 1);
+                for (int c = 0; c < row.copies; ++c) {
+                    LogoCB kc{};
+                    kc.cx = row.x0 + c * row.spacing;
+                    kc.cy = row.y;
+                    kc.hx = row.hx;
+                    kc.hy = row.hy;
+                    kc.aspect = aspect;
+                    kc.r = rc.r; kc.g = rc.g; kc.b = rc.b;
+                    kc.tintAmount = 0.85f;
+                    kc.mipBias = 0.5f;
+                    kc.opacity = row.opacity * kineticMix;
+                    drawLogoQuad(kc, logoSRV_[0].Get());
+                }
+            }
+        }
+        if (hasGlow) {
+            const float glowOp = st.glow * (0.35f + std::min(audio.bass, 1.2f) * 0.9f);
+            for (int i = 0; i < items; ++i) {
+                if (!logoSRV_[i]) continue;
+                LogoCB gu = lus[i];
+                gu.hx *= 1.18f;
+                gu.hy *= 1.18f;
+                gu.mipBias = 5;
+                gu.tintAmount = 1;
+                gu.opacity = glowOp;
+                drawItem(i, gu);
             }
         }
     }
 
-    for (int i = 0; st.showLogo && i < items; ++i) {
-        logoSRV = logoSRV_[i].Get();
-        if (!logoSRV) continue;
-        LogoCB& lu = lus[i];
-        if (st.glow > 0.01f) {
-            LogoCB gu = lu;
-            gu.hx *= 1.18f;
-            gu.hy *= 1.18f;
-            gu.mipBias = 5;
-            gu.tintAmount = 1;
-            gu.opacity = st.glow * (0.35f + std::min(audio.bass, 1.2f) * 0.9f);
-            drawItem(i, gu, blendAdd_.Get());
+    bool premulStarted = false;
+    auto ensurePremulLogo = [&]() {
+        if (!premulStarted) {
+            beginLogoPass(blendPremul_.Get());
+            premulStarted = true;
         }
+    };
+    for (int i = 0; st.showLogo && i < items; ++i) {
+        if (!logoSRV_[i]) continue;
+        ensurePremulLogo();
+        LogoCB& lu = lus[i];
         lu.opacity = 1;
         lu.tintAmount = st.logoTint;
-        drawItem(i, lu, blendPremul_.Get());
+        drawItem(i, lu);
     }
 
     // Corner logos: drawn last, still and untinted, so they sit on top like a watermark.
     for (int c = 0; c < kCornerCount; ++c) {
         if (!st.cornerOn[c] || !cornerSRV_[c]) continue;
+        ensurePremulLogo();
         const CornerRect r = cornerRect(c, aspect, cornerAspect_[c], st.cornerSize[c]);
         LogoCB cu{};
         cu.cx = r.cx; cu.cy = r.cy; cu.hx = r.hx; cu.hy = r.hy;
         cu.aspect = aspect;
         cu.opacity = 1;
         cu.r = cu.g = cu.b = 1;
-        logoSRV = cornerSRV_[c].Get();
-        drawLogo(cu, blendPremul_.Get());
+        drawLogoQuad(cu, cornerSRV_[c].Get());
     }
+    ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
     ctx_->PSSetShaderResources(0, 1, nullSRV);
     // The toolbar is drawn into this same target afterwards, so give it the full window again.

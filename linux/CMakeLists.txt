@@ -43,6 +43,7 @@ add_executable(dropocalypse
     src/milkdrop_host.cpp
     ../shared/remote/remote_server.cpp
     ../shared/remote/logo_background.cpp
+    ../shared/remote/rt_ring.cpp
     ../shared/remote/qrcodegen.c
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp

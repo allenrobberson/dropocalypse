@@ -464,30 +464,43 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Toolbar auto-hide.
-        if (cursorShouldHide()) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-        else io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
-
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplGlfw_NewFrame();
-        ImGui::NewFrame();
-
-        g.anyPopupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+        // Skip building and rendering Dear ImGui when the toolbar and every notice are hidden.
         if (g.settings.controlsDetached) g.toolbarVisible = false;
-        g.pointerOverToolbar = g.toolbarVisible && io.MousePos.y >= 0 && io.MousePos.y < toolbarHeight();
-        if (g.anyPopupOpen || g.pointerOverToolbar) g.lastActivity = now;
-        if (g.toolbarVisible && now - g.lastActivity > kHideDelay) g.toolbarVisible = false;
+        const bool notice = nowSeconds() < g.recordNoticeUntil || !g.errorMessage.empty() || !g.audio.isRunning() ||
+                            gBg.active || g.whatsNewOpen;
+        const bool needUi = uiFrameNeeded(g.toolbarVisible || g.toolbarAnim >= 0.01f, false, notice,
+                                          !g.settings.privacyNoticeSeen);
+        const bool hideCursor = cursorShouldHide();
+        static int lastCursorHidden = -1;
+        if (lastCursorHidden != (hideCursor ? 1 : 0)) {
+            lastCursorHidden = hideCursor ? 1 : 0;
+            glfwSetInputMode(g.window, GLFW_CURSOR, hideCursor ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+        }
+        if (needUi) {
+            if (hideCursor) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+            else io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
 
-        if (!g.settings.controlsDetached) drawToolbar(dt);
-        drawPrivacyNotice();
-        drawWhatsNew();
-        if (!g.settings.controlsDetached) drawBackgroundPrompt();
-        drawNotices();
+            ImGui_ImplOpenGL3_NewFrame();
+            ImGui_ImplGlfw_NewFrame();
+            ImGui::NewFrame();
 
-        ImGui::Render();
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, g.width, g.height);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            g.anyPopupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            if (g.settings.controlsDetached) g.toolbarVisible = false;
+            g.pointerOverToolbar = g.toolbarVisible && io.MousePos.y >= 0 && io.MousePos.y < toolbarHeight();
+            if (g.anyPopupOpen || g.pointerOverToolbar) g.lastActivity = now;
+            if (g.toolbarVisible && now - g.lastActivity > kHideDelay) g.toolbarVisible = false;
+
+            if (!g.settings.controlsDetached) drawToolbar(dt);
+            drawPrivacyNotice();
+            drawWhatsNew();
+            if (!g.settings.controlsDetached) drawBackgroundPrompt();
+            drawNotices();
+
+            ImGui::Render();
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, g.width, g.height);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        }
 
         if (selfTest && previewDir.empty() && ++frameCount == 180) {
             GLenum err = glGetError();
@@ -499,7 +512,6 @@ int main(int argc, char** argv) {
             exitCode = err == GL_NO_ERROR ? 0 : 2;
             running = false;
         }
-        glfwSetInputMode(g.window, GLFW_CURSOR, cursorShouldHide() ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
         glfwSwapBuffers(g.window);
         g.lastPresent = nowSeconds();
 

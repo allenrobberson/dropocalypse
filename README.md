@@ -119,11 +119,13 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
-### 1.6.8: transparent backgrounds on the computer
-- ✂️ **Make a logo's background transparent** right after you add it: Dropocalypse spots a plain background, asks, and previews the result on the visuals before you keep it. Same as the phone remote, on Mac, Windows and Linux.
+### 1.8.1: faster visuals, steadier recording & reliability fixes
+- ⚡ **Faster rendering across Mac, Windows and Linux**: instanced Kinetic Text on Mac, batched logo passes, skipped unused feedback/texture work in MilkDrop and Liquid Chrome, GPU fence sync for Linux MilkDrop, and skipped ImGui passes on Linux when the toolbar is hidden.
+- 🎬 **Steadier recording & audio**: lock-free audio ring buffer and occluded-window recording on Mac, single-copy Media Foundation buffers and proper end-of-recording drain on Windows, GPU-flipped frames and `O_CLOEXEC` pipe fixes on Linux, and crisper background removal edges.
+- 🔒 **Hardened phone remote & updater**: `poll()`/`WSAPoll()` networking with OS CSPRNG tokens, non-blocking network interface checks, strict GitHub HTTPS host checks across redirects, and signature-verification deadlock prevention on Mac.
 
-### 1.6.7: reliability fixes
-- 🛠 **Steadier recording and audio**: Mac recording no longer runs on the real-time audio thread, Linux Stop can't hang and Linux follows your speakers or HDMI when you switch, Windows audio reconnects after capture errors, and updates only download from GitHub.
+### 1.8.0: corner logos
+- 🏷 **Venue, sponsor & watermark logos** in any of the four corners, each with its own switch, picture, Size slider and one-click background removal.
 
 **[See every update in the Changelog →](../../wiki/Changelog)**
 

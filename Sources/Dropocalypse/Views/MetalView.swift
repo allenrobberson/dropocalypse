@@ -8,13 +8,20 @@ struct MetalView: NSViewRepresentable {
     final class Coordinator {
         var renderer: Renderer?
         weak var view: MTKView?
+        weak var model: VisualizerModel?
         var tokens: [NSObjectProtocol] = []
 
-        func watch(_ view: MTKView) {
+        deinit {
+            for token in tokens { NotificationCenter.default.removeObserver(token) }
+        }
+
+        func watch(_ view: MTKView, model: VisualizerModel) {
             self.view = view
-            let refresh = { [weak view] in
+            self.model = model
+            let refresh = { [weak view, weak model] in
                 guard let view, let window = view.window else { return }
-                let hidden = window.isMiniaturized || !window.occlusionState.contains(.visible)
+                let recording = model?.isRecording ?? false
+                let hidden = !recording && (window.isMiniaturized || !window.occlusionState.contains(.visible))
                 if view.isPaused != hidden { view.isPaused = hidden }
             }
             let names = [NSWindow.didChangeOcclusionStateNotification,
@@ -49,7 +56,7 @@ struct MetalView: NSViewRepresentable {
             model.reportError("This Mac doesn't support Metal, which the visualizer needs.")
         }
         let coordinator = context.coordinator
-        coordinator.watch(view)
+        coordinator.watch(view, model: model)
         let owner = model
         let cap = model.settings.frameCap
         DispatchQueue.main.async { [weak view, weak owner] in
@@ -63,7 +70,7 @@ struct MetalView: NSViewRepresentable {
         if let window = nsView.window { model.attachWindow(window) }
         context.coordinator.applyFrameRate(nsView, cap: model.settings.frameCap)
         if let window = nsView.window {
-            let hidden = window.isMiniaturized || !window.occlusionState.contains(.visible)
+            let hidden = !model.isRecording && (window.isMiniaturized || !window.occlusionState.contains(.visible))
             if nsView.isPaused != hidden { nsView.isPaused = hidden }
         }
     }

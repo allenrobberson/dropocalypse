@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import DropocalypseCore
 import DropoRemote
 import SwiftUI
@@ -23,6 +24,8 @@ final class PhoneRemote: ObservableObject {
     private var settings: AppSettings { model.settings }
     private var server: OpaquePointer?
     private var timer: Timer?
+    private var cancellables: Set<AnyCancellable> = []
+    private var stateDirty = true
     private var sent: [String: String] = [:]
     private var stylesKey = ""
     /// The phone's next picture replaces this item (its Replace… button).
@@ -30,7 +33,16 @@ final class PhoneRemote: ObservableObject {
 
     init(model: VisualizerModel) {
         self.model = model
+        // Mark state dirty when any observed store changes instead of serializing 33 JSON blobs 10x/sec while idle.
+        settings.objectWillChange.sink { [weak self] _ in self?.stateDirty = true }.store(in: &cancellables)
+        model.objectWillChange.sink { [weak self] _ in self?.stateDirty = true }.store(in: &cancellables)
+        model.capture.objectWillChange.sink { [weak self] _ in self?.stateDirty = true }.store(in: &cancellables)
         if settings.phoneRemote { start() }
+    }
+
+    deinit {
+        timer?.invalidate()
+        if let server { remote_stop(server) }
     }
 
     func setEnabled(_ on: Bool) {
@@ -139,10 +151,12 @@ final class PhoneRemote: ObservableObject {
         if list != phones {
             model.objectWillChange.send()   // the toolbar's Phone key lights up while a phone is connected
             phones = list
+            stateDirty = true
         }
 
-        guard fresh || Date().timeIntervalSince(lastSync) >= 0.1 else { return }
+        guard fresh || (stateDirty && Date().timeIntervalSince(lastSync) >= 0.1) else { return }
         lastSync = Date()
+        stateDirty = false
         guard !list.isEmpty else { sent = [:]; stylesKey = ""; return }
         let scenes = VisualScene.all
         let key = "\(scenes.count)/\(settings.userPresetStart ?? -1)/\(model.milkCatalog.bundledCount)/\(scenes.last?.name ?? "")"
@@ -233,11 +247,13 @@ final class PhoneRemote: ObservableObject {
     }
 
     private func set(_ id: String, _ value: Any?) {
-        let d = (value as? NSNumber)?.doubleValue ?? 0
+        let rawD = (value as? NSNumber)?.doubleValue ?? 0
+        let d = rawD.isFinite ? rawD : 0
         let on = (value as? Bool) ?? (d != 0)
         func clamp(_ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, d)) }
+        func safeInt(_ lo: Int, _ hi: Int) -> Int { Int(min(Double(hi), max(Double(lo), d.rounded(.towardZero)))) }
         switch id {
-        case "style.index": settings.sceneIndex = min(max(0, Int(d)), VisualScene.all.count - 1)
+        case "style.index": settings.sceneIndex = safeInt(0, max(0, VisualScene.all.count - 1))
         case "style.autoCycle": settings.autoCycle = on
         case "style.cycleSeconds": settings.cycleSeconds = clamp(5, 360)
         case "milk.cycleUser": settings.cycleUserPresets = on
@@ -256,13 +272,18 @@ final class PhoneRemote: ObservableObject {
         case "logo.tint": settings.logoTint = clamp(0, 1)
         case "logo.trails": settings.logoTrails = on
         case "audio.source":
-            if let key = value as? String, key != settings.inputDeviceUID { settings.inputDeviceUID = key }
+            if let key = value as? String, key != settings.inputDeviceUID,
+               audioSources().contains(where: { $0["key"] == key }) {
+                settings.inputDeviceUID = key
+            }
         case "audio.sensitivity": settings.sensitivity = clamp(0.2, 4)
         case "audio.beatThreshold": settings.beatThreshold = clamp(1.1, 2.2)
         case "look.beatFlash": settings.beatFlash = clamp(0, 1)
         case "look.brightness": settings.brightness = clamp(0.4, 1.6)
         case "look.portrait": if !model.isRecording { settings.pictureOrientation = on ? 1 : 0 }
-        case "look.frameCap": settings.frameCap = [30, 60].contains(Int(d)) ? Int(d) : 0
+        case "look.frameCap":
+            let cap = safeInt(0, 1000)
+            settings.frameCap = (cap == 30 || cap == 60) ? cap : 0
         default: break
         }
     }
@@ -277,8 +298,8 @@ final class PhoneRemote: ObservableObject {
             let i = (msg["i"] as? NSNumber)?.intValue ?? -1
             let on = (msg["v"] as? Bool) ?? false
             if i >= 0 && i < VisualScene.all.count { settings.setInCycle(VisualScene.all[i].name, on) }
-        case "milk.choose": model.chooseMilkFolder()
-        case "milk.open": model.openMilkFolder()
+        case "milk.choose": if !model.isFullScreen { model.chooseMilkFolder() }
+        case "milk.open": if !model.isFullScreen { model.openMilkFolder() }
         case "milk.rescan": model.refreshMilkdrop()
         case "milk.remove": model.removeMilkFolder()
         case "motion.reset": settings.resetMotion()

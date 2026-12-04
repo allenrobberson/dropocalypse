@@ -42,8 +42,13 @@ final class Spectrum {
         }
     }
 
-    func update(from analysis: AudioAnalysis) {
+    func update(from analysis: AudioAnalysis, dt: Float = 1.0 / 60.0) {
         samples.withUnsafeMutableBufferPointer { analysis.copyRecentSamples(into: $0.baseAddress!, count: Self.fftSize) }
+        let frames = max(0.25, min(4, dt * 60))
+        let waveDecay = pow(Float(0.995), frames)
+        let overallDecay = pow(Float(0.998), frames)
+        let peakDecay = pow(Float(0.997), frames)
+        let bandDecay = pow(Float(0.86), frames)
 
         // Waveform: newest 512 samples, auto-scaled.
         let offset = Self.fftSize - Self.waveCount
@@ -52,14 +57,14 @@ final class Spectrum {
             let src = buf.baseAddress! + offset
             var peak: Float = 0
             vDSP_maxmgv(src, 1, &peak, count)
-            wavePeak = max(peak, wavePeak * 0.995, 0.01)
+            wavePeak = max(peak, wavePeak * waveDecay, 0.01)
             var inv = 1 / wavePeak
             wave.withUnsafeMutableBufferPointer { dst in
                 vDSP_vsmul(src, 1, &inv, dst.baseAddress!, 1, count)
             }
         }
 
-        // FFT magnitudes.
+        // FFT squared magnitudes (only 48 sqrt()s on band peaks instead of 512 per frame).
         vDSP_vmul(samples, 1, window, 1, &windowed, 1, vDSP_Length(Self.fftSize))
         real.withUnsafeMutableBufferPointer { rp in
             imag.withUnsafeMutableBufferPointer { ip in
@@ -68,7 +73,7 @@ final class Spectrum {
                     vDSP_ctoz(raw.bindMemory(to: DSPComplex.self).baseAddress!, 2, &split, 1, vDSP_Length(Self.fftSize / 2))
                 }
                 vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
-                vDSP_zvabs(&split, 1, &magnitudes, 1, vDSP_Length(Self.fftSize / 2))
+                vDSP_zvmags(&split, 1, &magnitudes, 1, vDSP_Length(Self.fftSize / 2))
             }
         }
 
@@ -78,18 +83,20 @@ final class Spectrum {
         magnitudes.withUnsafeBufferPointer { mag in
             for b in 0..<Self.bandCount {
                 let a = bandEdges[b], e = max(bandEdges[b + 1], a + 1)
-                var m: Float = 0
-                vDSP_maxv(mag.baseAddress! + a, 1, &m, vDSP_Length(e - a))
-                bandMax[b] = max(m, 0)
-                frameMax = max(frameMax, bandMax[b])
+                var m2: Float = 0
+                vDSP_maxv(mag.baseAddress! + a, 1, &m2, vDSP_Length(e - a))
+                let m = m2 > 0 ? m2.squareRoot() : 0
+                bandMax[b] = m
+                frameMax = max(frameMax, m)
             }
         }
-        overallPeak = max(frameMax, overallPeak * 0.998, 1e-3)
+        overallPeak = max(frameMax, overallPeak * overallDecay, 1e-3)
+        let bandAlpha = 1 - bandDecay
         for b in 0..<Self.bandCount {
             let sum = bandMax[b]
-            bandPeaks[b] = max(sum, bandPeaks[b] * 0.997, overallPeak * 0.2)
+            bandPeaks[b] = max(sum, bandPeaks[b] * peakDecay, overallPeak * 0.2)
             let v = min(1, sum / bandPeaks[b])
-            bands[b] = v > bands[b] ? v : bands[b] * 0.86 + v * 0.14
+            bands[b] = v > bands[b] ? v : bands[b] * bandDecay + v * bandAlpha
         }
     }
 }

@@ -219,6 +219,19 @@ static bool loadTextFont(int font, std::vector<unsigned char>& data) {
          "/usr/share/fonts/noto/NotoSansMono-Bold.ttf", nullptr},
     };
     if (font < 0 || font >= kTextFontCount) font = 0;
+    // Cache font bytes per style so typing text doesn't spawn fc-match and read disk every keystroke.
+    static std::vector<unsigned char> cached[kTextFontCount];
+    static bool cachedReady[kTextFontCount] = {};
+    if (cachedReady[font]) {
+        if (cached[font].empty()) return false;
+        data = cached[font];
+        return true;
+    }
+    auto store = [&](bool ok) {
+        cachedReady[font] = true;
+        if (ok) cached[font] = data;
+        return ok;
+    };
     std::string cmd = std::string("fc-match -f '%{file}' '") + patterns[font] + "' 2>/dev/null";
     if (FILE* p = popen(cmd.c_str(), "r")) {
         char buf[1024] = {};
@@ -230,11 +243,11 @@ static bool loadTextFont(int font, std::vector<unsigned char>& data) {
             size_t l = std::strlen(ext);
             return path.size() >= l && strcasecmp(path.c_str() + path.size() - l, ext) == 0;
         };
-        if ((endsWith(".ttf") || endsWith(".otf")) && readFile(path.c_str(), data)) return true;
+        if ((endsWith(".ttf") || endsWith(".otf")) && readFile(path.c_str(), data)) return store(true);
     }
     for (const char* f : fallbacks[font])
-        if (f && readFile(f, data)) return true;
-    return loadFont(data, true);
+        if (f && readFile(f, data)) return store(true);
+    return store(loadFont(data, true));
 }
 
 /// UTF-8 to code points; invalid bytes become U+FFFD.

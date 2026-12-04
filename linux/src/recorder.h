@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -87,10 +88,15 @@ private:
     std::atomic<bool> failed_{false};
     std::atomic<int> workersDone_{0};   // video and audio writers that have finished
 
-    // Video queue (render thread -> video writer).
+    // Video queue (render thread -> video writer). Repeated slots share one frame buffer.
+    struct VideoFrame {
+        std::shared_ptr<const std::vector<uint8_t>> bytes;
+        int repeats = 1;
+    };
     std::mutex vMutex_;
     std::condition_variable vCv_;
-    std::deque<std::vector<uint8_t>> vQueue_;
+    std::deque<VideoFrame> vQueue_;
+    size_t vQueuedBytes_ = 0;
     bool vStop_ = false;
 
     // Audio (resampled to 48 kHz stereo 16-bit).

@@ -43,6 +43,15 @@ public:
         ring_[i].store(s, std::memory_order_relaxed);
         writeIndex_.store((i + 1) & RingMask, std::memory_order_release);
     }
+    void pushBlock(const float* samples, int count) {
+        if (count <= 0) return;
+        int i = writeIndex_.load(std::memory_order_relaxed);
+        for (int k = 0; k < count; ++k) {
+            ring_[i].store(samples[k], std::memory_order_relaxed);
+            i = (i + 1) & RingMask;
+        }
+        writeIndex_.store(i, std::memory_order_release);
+    }
     void publish(float bass, float mid, float treble, float level) {
         bass_.store(bass, std::memory_order_relaxed);
         mid_.store(mid, std::memory_order_relaxed);

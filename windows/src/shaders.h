@@ -175,6 +175,10 @@ float3 hueRotate(float3 c, float a) {
 }
 
 float4 fs_warp(FSOut i) : SV_Target {
+    if (chrome >= 0.999) {
+        return float4(max(chromeField(float2(i.uv.x, 1.0 - i.uv.y)), float3(0.0, 0.0, 0.0)), 1.0);
+    }
+
     float2 p = i.uv - 0.5;
     p.x *= aspect;
 
@@ -193,13 +197,17 @@ float4 fs_warp(FSOut i) : SV_Target {
         p = r * float2(cos(a), sin(a));
     }
 
-    float ca = cos(rotation);
-    float sa = sin(rotation);
-    p = float2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+    if (abs(rotation) > 1e-5) {
+        float ca = cos(rotation);
+        float sa = sin(rotation);
+        p = float2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+    }
     p /= zoom;
 
-    float t = time * warpSpeed;
-    p += warpAmount * float2(sin(p.y * warpScale + t), cos(p.x * warpScale * 1.13 - t * 0.87));
+    if (warpAmount != 0.0) {
+        float t = time * warpSpeed;
+        p += warpAmount * float2(sin(p.y * warpScale + t), cos(p.x * warpScale * 1.13 - t * 0.87));
+    }
     p -= float2(driftX, driftY);
 
     p.x /= aspect;
@@ -212,7 +220,7 @@ float4 fs_warp(FSOut i) : SV_Target {
               + tex0.Sample(sampZero, uv + float2(0.0, tx.y)).rgb
               + tex0.Sample(sampZero, uv - float2(0.0, tx.y)).rgb) * 0.1;
 
-    c = hueRotate(c, hueShift) * decay;
+    c = (abs(hueShift) > 1e-5 ? hueRotate(c, hueShift) : c) * decay;
 
     if (plasma > 0.0) {
         float2 q = (i.uv - 0.5) * float2(aspect, 1.0) * 3.0;
@@ -430,6 +438,8 @@ cbuffer PresentCB : register(b1) {
 };
 
 float3 presentBase(float2 uv) {
+    if (milkMix <= 0.001) return tex0.Sample(sampClamp, uv).rgb;
+    if (milkMix >= 0.999) return tex1.Sample(sampClamp, uv).rgb;
     return lerp(tex0.Sample(sampClamp, uv).rgb, tex1.Sample(sampClamp, uv).rgb, milkMix);
 }
 

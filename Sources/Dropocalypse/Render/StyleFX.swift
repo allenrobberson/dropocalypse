@@ -72,10 +72,14 @@ final class StyleFX {
     private var lavaTime: Float = 0
 
     /// Call once per frame before drawing so beats are never missed.
+    func begin(beatCount: Int, beatStrength strength: Float) {
+        beatFired = beatCount != lastBeat && lastBeat != 0
+        lastBeat = beatCount
+        beatStrength = strength
+    }
+
     func begin(_ f: FXFrame) {
-        beatFired = f.audio.beatCount != lastBeat && lastBeat != 0
-        lastBeat = f.audio.beatCount
-        beatStrength = f.audio.beatStrength
+        begin(beatCount: f.audio.beatCount, beatStrength: f.audio.beatStrength)
     }
 
     // MARK: - 11. Bass Ring

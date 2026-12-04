@@ -1,5 +1,5 @@
+import DropoRemote
 import Foundation
-import Accelerate
 
 /// Shared state between the real-time audio thread (writer) and the render thread (reader).
 ///
@@ -68,30 +68,51 @@ final class AudioAnalysis: @unchecked Sendable {
     }
 
     func snapshot() -> Snapshot {
-        Snapshot(bass: features[F.bassNorm.rawValue],
-                 mid: features[F.midNorm.rawValue],
-                 treble: features[F.trebleNorm.rawValue],
-                 level: features[F.level.rawValue],
-                 beatCount: beatCounter.pointee,
-                 beatStrength: features[F.beatStrength.rawValue])
+        let count = beatCounter.pointee
+        rt_fence_acquire()
+        return Snapshot(bass: features[F.bassNorm.rawValue],
+                        mid: features[F.midNorm.rawValue],
+                        treble: features[F.trebleNorm.rawValue],
+                        level: features[F.level.rawValue],
+                        beatCount: count,
+                        beatStrength: features[F.beatStrength.rawValue])
     }
 
     /// Copies the most recent `count` samples (oldest first) into `out`.
     func copyRecentSamples(into out: UnsafeMutablePointer<Float>, count: Int) {
+        let n = min(count, Self.ringSize)
+        guard n > 0 else { return }
         let end = writeIndex.pointee
-        var idx = (end - count) & Self.ringMask
-        for i in 0..<count {
-            out[i] = ring[idx]
-            idx = (idx + 1) & Self.ringMask
+        rt_fence_acquire()
+        let start = (end - n) & Self.ringMask
+        let first = min(n, Self.ringSize - start)
+        out.update(from: ring + start, count: first)
+        if n > first {
+            (out + first).update(from: ring, count: n - first)
         }
     }
 
     // MARK: Writer API (audio thread)
 
-    @inline(__always) func push(sample: Float) {
-        let i = writeIndex.pointee
-        ring[i] = sample
-        writeIndex.pointee = (i + 1) & Self.ringMask
+    @inline(__always) func push(samples: UnsafePointer<Float>, count: Int) {
+        guard count > 0 else { return }
+        let src: UnsafePointer<Float>
+        let n: Int
+        if count >= Self.ringSize {
+            src = samples + (count - Self.ringSize)
+            n = Self.ringSize
+        } else {
+            src = samples
+            n = count
+        }
+        let start = writeIndex.pointee
+        let first = min(n, Self.ringSize - start)
+        (ring + start).update(from: src, count: first)
+        if n > first {
+            ring.update(from: src + first, count: n - first)
+        }
+        rt_fence_release()
+        writeIndex.pointee = (start + n) & Self.ringMask
     }
 
     @inline(__always) func publish(bass: Float, bassNorm: Float, mid: Float, midNorm: Float,
@@ -103,10 +124,12 @@ final class AudioAnalysis: @unchecked Sendable {
         features[F.treble.rawValue] = treble
         features[F.trebleNorm.rawValue] = trebleNorm
         features[F.level.rawValue] = level
+        rt_fence_release()
     }
 
     @inline(__always) func publishBeat(strength: Float) {
         features[F.beatStrength.rawValue] = strength
+        rt_fence_release()
         beatCounter.pointee &+= 1
     }
 }
@@ -137,6 +160,11 @@ struct Biquad {
         z1 = b1 * x - a1 * y + z2
         z2 = b2 * x - a2 * y
         return y
+    }
+
+    @inline(__always) mutating func flushDenormals() {
+        if abs(z1) < 1e-20 { z1 = 0 }
+        if abs(z2) < 1e-20 { z2 = 0 }
     }
 }
 
@@ -169,9 +197,12 @@ struct AutoGain {
         decay = Float(pow(0.5, 1 / (halfLifeSeconds * sampleRate)))
     }
 
-    @inline(__always) mutating func normalize(_ env: Float, floor: Float) -> Float {
+    @inline(__always) mutating func track(_ env: Float) {
         peak = max(env, peak * decay)
-        return env / max(peak, floor)
+    }
+
+    @inline(__always) func value(for env: Float, floor: Float) -> Float {
+        env / max(peak, floor)
     }
 }
 
@@ -217,15 +248,15 @@ struct FeatureExtractor {
 
     /// Processes one block of mono samples and publishes features.
     mutating func process(_ samples: UnsafePointer<Float>, count: Int, into out: AudioAnalysis) {
+        guard count > 0 else { return }
+        out.push(samples: samples, count: count)
+
         let sens = out.sensitivity
         let floor = 0.004 / sens // noise floor: below this, things stay calm
         var b: Float = 0, m: Float = 0, t: Float = 0, l: Float = 0
-        var bn: Float = 0, mn: Float = 0, tn: Float = 0
 
         for i in 0..<count {
             let x = samples[i]
-            out.push(sample: x)
-
             let low = bassLP2.process(bassLP1.process(x))
             let belowMid = midLP2.process(midLP1.process(x))
             let midBand = belowMid - low
@@ -236,13 +267,19 @@ struct FeatureExtractor {
             t = trebleEnv.process(highBand)
             l = levelEnv.process(x)
 
-            bn = bassAGC.normalize(b, floor: floor)
-            mn = midAGC.normalize(m, floor: floor * 0.6)
-            tn = trebleAGC.normalize(t, floor: floor * 0.4)
+            bassAGC.track(b)
+            midAGC.track(m)
+            trebleAGC.track(t)
 
             // Running average for beat detection, per sample so it is block-size independent.
             bassAverage += (b - bassAverage) * averageCoef
         }
+        bassLP1.flushDenormals(); bassLP2.flushDenormals()
+        midLP1.flushDenormals(); midLP2.flushDenormals()
+
+        let bn = bassAGC.value(for: b, floor: floor)
+        let mn = midAGC.value(for: m, floor: floor * 0.6)
+        let tn = trebleAGC.value(for: t, floor: floor * 0.4)
 
         out.publish(bass: b, bassNorm: bn, mid: m, midNorm: mn, treble: t, trebleNorm: tn,
                     level: min(1, l * 2))

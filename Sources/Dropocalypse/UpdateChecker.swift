@@ -55,6 +55,13 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
     static let releasesPage = URL(string: "https://github.com/allenrobberson/dropocalypse/releases/latest")!
     private static let api = URL(string: "https://api.github.com/repos/allenrobberson/dropocalypse/releases/latest")!
 
+    /// Only accept HTTPS URLs on GitHub's own hosts for release pages and downloads.
+    static func isTrustedGitHubURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+        return host == "github.com" || host == "objects.githubusercontent.com" ||
+               host == "release-assets.githubusercontent.com" || host == "codeload.github.com"
+    }
+
     let currentVersion: String = {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0-dev"
     }()
@@ -73,7 +80,7 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
         if until > Date().timeIntervalSince1970 { snoozedUntil = Date(timeIntervalSince1970: until) }
         // Show a previously found update right away, without waiting for the network.
         if let v = defaults.string(forKey: latestKey), let u = defaults.string(forKey: latestURLKey),
-           let url = URL(string: u), Self.isNewer(v, than: currentVersion) {
+           let url = URL(string: u), Self.isTrustedGitHubURL(url), Self.isNewer(v, than: currentVersion) {
             available = Release(version: v, url: url)
         }
     }
@@ -100,7 +107,8 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let tag = json["tag_name"] as? String {
                 let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                let url = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? Self.releasesPage
+                let rawURL = (json["html_url"] as? String).flatMap(URL.init(string:))
+                let url = (rawURL.flatMap { Self.isTrustedGitHubURL($0) ? $0 : nil }) ?? Self.releasesPage
                 found = Release(version: version, url: url)
             } else {
                 failure = error?.localizedDescription ?? "GitHub didn't answer. Try again later."
@@ -202,7 +210,8 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
         func asset(_ match: (String) -> Bool) -> (name: String, url: URL)? {
             for a in assets {
                 if let name = a["name"] as? String, match(name),
-                   let s = a["browser_download_url"] as? String, let url = URL(string: s) { return (name, url) }
+                   let s = a["browser_download_url"] as? String,
+                   let url = URL(string: s), Self.isTrustedGitHubURL(url) { return (name, url) }
             }
             return nil
         }
@@ -214,10 +223,11 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
         }
 
         // 2. Checksums, then the app itself (with progress).
-        let (sumsData, sumsResponse) = try await URLSession.shared.data(from: sums.url)
+        let (sumsData, sumsResponse) = try await trustedData(from: sums.url)
         guard (sumsResponse as? HTTPURLResponse)?.statusCode == 200,
               let sumsText = String(data: sumsData, encoding: .utf8),
-              let expected = Self.checksum(for: zip.name, in: sumsText) else {
+              let expected = Self.checksum(for: zip.name, in: sumsText),
+              expected.count == 64 else {
             throw UpdateError("Couldn't read the release checksums.")
         }
         let work = FileManager.default.temporaryDirectory
@@ -225,33 +235,36 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         var handedToHelper = false
         defer { if !handedToHelper { try? FileManager.default.removeItem(at: work) } }
-        let zipFile = work.appendingPathComponent(zip.name)
+        let zipFile = work.appendingPathComponent("update.zip")
         try await download(zip.url, to: zipFile)
 
         // 3. Checksum, then the bundle's identity, Developer ID team, and Gatekeeper.
         //    Quarantine is left in place until those checks pass, so a rejected download
         //    is never stripped.
         await MainActor.run { self.phase = .verifying }
-        let digest = SHA256.hash(data: try Data(contentsOf: zipFile, options: .mappedIfSafe))
-        let actual = digest.map { String(format: "%02x", $0) }.joined()
-        guard actual == expected.lowercased() else {
-            throw UpdateError("The download didn't match its checksum, so it wasn't installed. Try again.")
-        }
+        let newApp: URL = try await runBlocking {
+            let digest = SHA256.hash(data: try Data(contentsOf: zipFile, options: .mappedIfSafe))
+            let actual = digest.map { String(format: "%02x", $0) }.joined()
+            guard actual == expected.lowercased() else {
+                throw UpdateError("The download didn't match its checksum, so it wasn't installed. Try again.")
+            }
 
-        let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
-        try run("/usr/bin/ditto", ["-x", "-k", zipFile.path, unpacked.path])
-        guard let newApp = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-                .first(where: { $0.pathExtension == "app" }),
-              let bundle = Bundle(url: newApp),
-              bundle.bundleIdentifier == Bundle.main.bundleIdentifier,
-              (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) == version else {
-            throw UpdateError("The downloaded app didn't look right, so it wasn't installed.")
+            let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
+            try self.run("/usr/bin/ditto", ["-x", "-k", zipFile.path, unpacked.path])
+            guard let app = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
+                    .first(where: { $0.pathExtension == "app" }),
+                  let bundle = Bundle(url: app),
+                  bundle.bundleIdentifier == Bundle.main.bundleIdentifier,
+                  (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) == version else {
+                throw UpdateError("The downloaded app didn't look right, so it wasn't installed.")
+            }
+            let runningTeam = BundleSignature.observe(app: Bundle.main.bundleURL).teamID
+            let decision = UpdateSignaturePolicy.decide(UpdateSignatureFacts(
+                candidate: BundleSignature.observe(app: app),
+                runningTeamID: runningTeam))
+            if case .refuse(let message) = decision { throw UpdateError(message) }
+            return app
         }
-        let runningTeam = BundleSignature.observe(app: Bundle.main.bundleURL).teamID
-        let decision = UpdateSignaturePolicy.decide(UpdateSignatureFacts(
-            candidate: BundleSignature.observe(app: newApp),
-            runningTeamID: runningTeam))
-        if case .refuse(let message) = decision { throw UpdateError(message) }
 
         // 4. A tiny helper swaps the apps once we've quit, then reopens the new one.
         //    If anything goes wrong it puts the old app back and reopens that.
@@ -265,18 +278,26 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
         try """
         #!/bin/sh
         PID="$1"; OLD="$2"; NEW="$3"
-        while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+        i=0
+        while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 300 ]; do
+          sleep 0.2
+          i=$((i + 1))
+        done
+        if kill -0 "$PID" 2>/dev/null; then
+          rm -rf "$(dirname "$0")"
+          exit 1
+        fi
         BACKUP="$OLD.update-backup"
         rm -rf "$BACKUP"
         if mv "$OLD" "$BACKUP"; then
           if ditto "$NEW" "$OLD"; then
             rm -rf "$BACKUP"
+            # Cleared only after codesign and spctl accepted the download. See UpdateChecker.
+            xattr -dr com.apple.quarantine "$OLD" 2>/dev/null
           else
             rm -rf "$OLD"; mv "$BACKUP" "$OLD"
           fi
         fi
-        # Cleared only after codesign and spctl accepted the download. See UpdateChecker.
-        xattr -dr com.apple.quarantine "$OLD" 2>/dev/null
         open "$OLD"
         rm -rf "$(dirname "$0")"
         """.write(to: script, atomically: true, encoding: .utf8)
@@ -291,6 +312,24 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
             self.phase = .relaunching
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSApp.terminate(nil) }
         }
+    }
+
+    private func runBlocking<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do { cont.resume(returning: try work()) }
+                catch { cont.resume(throwing: error) }
+            }
+        }
+    }
+
+    private func trustedData(from url: URL) async throws -> (Data, URLResponse) {
+        let delegate = TrustedRedirectDelegate()
+        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("Dropocalypse/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        return try await session.data(for: request)
     }
 
     private func run(_ tool: String, _ args: [String]) throws {
@@ -323,7 +362,8 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
     }
 
     func openDownloadPage() {
-        NSWorkspace.shared.open(available?.url ?? Self.releasesPage)
+        let target = available.flatMap { Self.isTrustedGitHubURL($0.url) ? $0.url : nil } ?? Self.releasesPage
+        NSWorkspace.shared.open(target)
     }
 
     private func report(found: Release?, failure: String?) {
@@ -361,12 +401,28 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
     }
 }
 
-/// Streams a download to disk and reports progress.
+/// Refuses HTTP redirects that leave GitHub's own HTTPS hosts.
+private final class TrustedRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        if let url = request.url, UpdateChecker.isTrustedGitHubURL(url) {
+            completionHandler(request)
+        } else {
+            completionHandler(nil)
+        }
+    }
+}
+
+/// Streams a download to disk and reports throttled progress, enforcing GitHub-only redirects.
 private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
     let destination: URL
     let progress: (Double) -> Void
     let completion: (Error?) -> Void
     private var finished = false
+    private var lastReportedProgress: Double = -1
+    private var lastReportedTime: TimeInterval = 0
 
     init(destination: URL, progress: @escaping (Double) -> Void, completion: @escaping (Error?) -> Void) {
         self.destination = destination
@@ -374,9 +430,27 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         self.completion = completion
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        if let url = request.url, UpdateChecker.isTrustedGitHubURL(url) {
+            completionHandler(request)
+        } else {
+            completionHandler(nil)
+        }
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if totalBytesExpectedToWrite > 0 { progress(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)) }
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let p = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        let now = ProcessInfo.processInfo.systemUptime
+        if p >= 1 || abs(p - lastReportedProgress) >= 0.01 || now - lastReportedTime >= 0.1 {
+            lastReportedProgress = p
+            lastReportedTime = now
+            progress(p)
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

@@ -11,6 +11,12 @@ Write for people who aren't technical: short, friendly bullets, no file names or
   CI fails if you forget, and the release fails if the version being released has no section here.
 -->
 
+## 1.8.1
+- **Faster, smoother visuals.** Kinetic Text, Liquid Chrome, MilkDrop presets and logo overlays now do far less work per frame on Mac, Windows and Linux. Linux also skips drawing the hidden toolbar when it's tucked away, and MilkDrop no longer stalls the graphics pipeline between frames.
+- **Zero-wait logo and text editing.** Adding logos or typing text on Mac no longer pauses the visuals, and typing text on Linux no longer reloads fonts from disk on every keystroke. Transparent background removal on Windows and Linux now keeps semi-transparent edges crisp.
+- **Steadier recording and audio.** Mac recording uses a lock-free audio ring buffer so sound can't drop out, keeps recording even if the window is hidden, and avoids duplicate work when the encoder is busy. Windows recording cuts video memory copies in half and saves the final frames on Stop; Linux flips video on the graphics card and avoids Stop hangs.
+- **Harder, safer phone remote and updates.** The phone remote now uses stronger random pairing codes, handles network checks without stuttering the visuals, and guards against malformed requests. Mac updates check GitHub hosts across redirects and can't deadlock during signature verification.
+
 ## 1.8.0
 - **Corner logos.** Put a still logo in any corner: your venue, a sponsor, a watermark. Each corner has its own switch, its own picture and its own **Size**, so you can use one corner, two or all four. They don't move with the music, and the gap to the edges stays the same at every size. **Remove background…** makes a plain background transparent. Check **Corner logos** at the bottom of the **Logo** menu to show them and their settings.
 

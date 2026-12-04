@@ -92,7 +92,13 @@ GLuint MilkdropHost::render(int width, int height, const float* samples, int cou
     ensureSize(width, height);
     if (samples && count > 0) api_.pcmAddFloat(pm_, samples, (unsigned)count, 1);
     api_.renderFrameFbo(pm_, fbo_);
-    glFinish(); // the main context reads the texture next
+    // Synchronize on the GPU across shared contexts instead of stalling the CPU with glFinish().
+    GLsync sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glFlush();
     glfwMakeContextCurrent(main_);
+    if (sync) {
+        glWaitSync(sync, 0, GL_TIMEOUT_IGNORED);
+        glDeleteSync(sync);
+    }
     return tex_;
 }
