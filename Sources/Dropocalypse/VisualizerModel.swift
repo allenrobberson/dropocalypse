@@ -19,7 +19,14 @@ final class VisualizerModel: NSObject, ObservableObject {
     @Published private(set) var toolbarVisible = true
     @Published var openPopover: String?          // a toolbar drop-down is open → stay visible
     @Published var pointerOverToolbar = false
-    @Published private(set) var isFullScreen = false
+    @Published private(set) var isFullScreen = false {
+        didSet { updateKeepAwake() }
+    }
+
+    /// The screen stays on while full screen (KeepAwake.swift), unless turned off in Look.
+    func updateKeepAwake() {
+        KeepAwake.shared.setActive(isFullScreen && settings.keepAwakeFullScreen)
+    }
     /// Height of the camera notch (MacBook Pro) when the visuals are full screen on that display:
     /// the toolbar sits below it so nothing hides behind the notch.
     @Published private(set) var topSafeInset: CGFloat = 0
@@ -96,7 +103,6 @@ final class VisualizerModel: NSObject, ObservableObject {
             self.openPopover = "update"
         }
         updates.checkAutomatically(enabled: settings.checkForUpdates)
-        KeepAwake.shared.setEnabled(settings.keepAwakeOnPower)
         _ = phone   // starts the server when Phone remote was left on
         if UserDefaults.standard.bool(forKey: "controlsDetached") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.detachControls() }

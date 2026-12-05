@@ -808,10 +808,10 @@ struct TopToolbar: View {
                  ? "Display matches the monitor."
                  : "A lower cap uses less CPU. The picture stays the same shape.")
                 .font(.caption2).foregroundStyle(.secondary)
-            Toggle("Keep the screen on when plugged in", isOn: $settings.keepAwakeOnPower)
+            Toggle("Keep the screen on in full screen", isOn: $settings.keepAwakeFullScreen)
                 .font(.caption)
-                .onChange(of: settings.keepAwakeOnPower) { on in KeepAwake.shared.setEnabled(on) }
-            Text("No dimming, sleep, screen saver or lock while Dropocalypse is open and the Mac is on power. On battery, your Mac's usual settings apply.")
+                .onChange(of: settings.keepAwakeFullScreen) { _ in model.updateKeepAwake() }
+            Text("While Dropocalypse is full screen, the Mac won't dim, sleep, start the screen saver or lock, until you leave full screen.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !UpdateChecker.isEnabled {
