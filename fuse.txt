@@ -1,0 +1,22 @@
+# slug|style index|items|extra|audio|start|seconds
+fuse01|31|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|02-tech-house.m4a|168|12
+fuse02|33|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|07-bass-house.m4a|73|12
+fuse03|35|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|03-melodic-techno.m4a|190|12
+fuse04|36|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|02-tech-house.m4a|145|12
+fuse05|34|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|01-dubstep.m4a|132|12
+fuse06|37|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|12-progressive-house.m4a|192|12
+fuse07|32|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|07-bass-house.m4a|87|12
+fuse08|38|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|09-afro-house.m4a|196|12
+fuse09|39|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|10-uk-garage.m4a|175|12
+fuse10|31|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|09-afro-house.m4a|181|12
+fuse11|33|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|06-riddim.m4a|141|12
+fuse12|35|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|02-tech-house.m4a|71|12
+fuse13|36|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|10-uk-garage.m4a|89|12
+fuse14|34|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|12-progressive-house.m4a|166|12
+fuse15|37|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|03-melodic-techno.m4a|165|12
+fuse16|32|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|01-dubstep.m4a|151|12
+fuse17|38|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|02-tech-house.m4a|123|12
+fuse18|39|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|09-afro-house.m4a|167|12
+fuse19|31|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|12-progressive-house.m4a|143|12
+fuse20|33|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-white.png item0.scale=1.25|07-bass-house.m4a|15|12
+fuse21|35|icon|item0.file=/home/runner/work/dropocalypse/dropocalypse/assets/img/fuse-grad.png item0.scale=1.25|10-uk-garage.m4a|144|12
