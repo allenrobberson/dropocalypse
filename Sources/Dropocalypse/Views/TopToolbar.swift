@@ -808,6 +808,12 @@ struct TopToolbar: View {
                  ? "Display matches the monitor."
                  : "A lower cap uses less CPU. The picture stays the same shape.")
                 .font(.caption2).foregroundStyle(.secondary)
+            Toggle("Keep the screen on when plugged in", isOn: $settings.keepAwakeOnPower)
+                .font(.caption)
+                .onChange(of: settings.keepAwakeOnPower) { on in KeepAwake.shared.setEnabled(on) }
+            Text("No dimming, sleep, screen saver or lock while Dropocalypse is open and the Mac is on power. On battery, your Mac's usual settings apply.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if !UpdateChecker.isEnabled {
                 Divider()
                 Text("Version \(updates.currentVersion) · Updates come from the App Store.")

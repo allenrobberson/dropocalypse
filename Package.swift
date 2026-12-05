@@ -30,6 +30,7 @@ let package = Package(
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("Accelerate"),
+                .linkedFramework("IOKit"),
             ]
         ),
         .testTarget(

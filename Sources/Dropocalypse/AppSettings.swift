@@ -34,6 +34,8 @@ final class AppSettings: ObservableObject {
     @AppStorage("phoneTokens") var phoneTokens: String = ""
     /// The network address the QR code uses; empty = automatic.
     @AppStorage("phoneAddress") var phoneAddress: String = ""
+    /// Keep the screen on (no dimming, sleep, screen saver or lock) while plugged in.
+    @AppStorage("keepAwakeOnPower") var keepAwakeOnPower: Bool = true
 
     private var cachedCycleSkipKey: String?
     private var cachedSkipped: Set<String> = []

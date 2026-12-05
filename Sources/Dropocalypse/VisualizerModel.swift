@@ -96,6 +96,7 @@ final class VisualizerModel: NSObject, ObservableObject {
             self.openPopover = "update"
         }
         updates.checkAutomatically(enabled: settings.checkForUpdates)
+        KeepAwake.shared.setEnabled(settings.keepAwakeOnPower)
         _ = phone   // starts the server when Phone remote was left on
         if UserDefaults.standard.bool(forKey: "controlsDetached") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.detachControls() }
