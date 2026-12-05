@@ -119,6 +119,9 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.8.3: full screen fix
+- 🐛 **Menu bar and toolbar hide again in full screen (Mac)**, and the screen still stays on.
+
 ### 1.8.2: the screen stays on in full screen
 - 🖥 **No more dimming mid-set (Mac)**: while Dropocalypse is full screen, the Mac won't dim, sleep, start the screen saver or lock. Turn it off in **Look** if you like.
 

@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.8.3
+- 🐛 **Menu bar and toolbar hide again in full screen (Mac).** The 30-second user-activity declaration from 1.8.2 is gone: it woke the pointer and kept revealing the hidden bars. The `PreventUserIdleDisplaySleep` assertion alone keeps the display on (no dimming, sleep, screen saver or idle lock), as video players do.
+
 ## 1.8.2
 - 🖥 **Screen stays on in full screen (Mac).** While the window is full screen, Dropocalypse holds a `PreventUserIdleDisplaySleep` power assertion and declares user activity every 30 seconds, so the display doesn't dim or sleep and the screen saver and idle lock don't start. Released as soon as full screen ends. On by default; **Look › Keep the screen on in full screen** turns it off.
 

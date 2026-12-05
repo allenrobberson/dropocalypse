@@ -11,6 +11,9 @@ Write for people who aren't technical: short, friendly bullets, no file names or
   CI fails if you forget, and the release fails if the version being released has no section here.
 -->
 
+## 1.8.3
+- **The menu bar and toolbar hide again in full screen (Mac).** 1.8.2 kept bringing them back every so often. The screen still stays on in full screen.
+
 ## 1.8.2
 - **The screen stays on in full screen (Mac).** While Dropocalypse is full screen, your Mac won't dim, go to sleep, start the screen saver or lock, so the visuals keep running through a whole set without anyone touching it. Leave full screen and your usual settings come back. You can turn this off in **Look**.
 
