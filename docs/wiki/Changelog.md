@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.8.2
+- 🖥 **Screen stays on in full screen (Mac).** While the window is full screen, Dropocalypse holds a `PreventUserIdleDisplaySleep` power assertion and declares user activity every 30 seconds, so the display doesn't dim or sleep and the screen saver and idle lock don't start. Released as soon as full screen ends. On by default; **Look › Keep the screen on in full screen** turns it off.
+
 ## 1.8.1
 - ⚡ **Faster GPU rendering (Mac, Windows, Linux).** Kinetic Text draws in a single instanced Metal pass on Mac (replacing up to 280–560 draw calls per frame); logo glows and solid logos batch cleanly without pipeline ping-pong; MilkDrop skips the unused feedback pass and Liquid Chrome skips the unused 5-tap blur; built-in styles no longer fetch the unused MilkDrop texture on Windows and Linux; Linux MilkDrop uses GPU fences (`glFenceSync`/`glWaitSync`) instead of per-frame `glFinish()` CPU stalls; Windows fixes the D3D11 input layout signature for `vs_geom` and skips mapping the vertex buffer for GPU-signal styles; Linux now skips Dear ImGui when the toolbar and notices are hidden.
 - 🖼 **Smoother logo and text editing.** Removed synchronous `waitUntilCompleted()` GPU waits on Mac, made Logo Layers splitting lazy (only computed when a layer slider is active) with lower memory use, debounced item/corner JSON saves off the main thread, cached font files on Linux so typing doesn't spawn `fc-match` per keystroke, sped up background removal, and fixed double-premultiplied semi-transparent edges on Windows and Linux.

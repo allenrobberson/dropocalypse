@@ -11,6 +11,9 @@ Write for people who aren't technical: short, friendly bullets, no file names or
   CI fails if you forget, and the release fails if the version being released has no section here.
 -->
 
+## 1.8.2
+- **The screen stays on in full screen (Mac).** While Dropocalypse is full screen, your Mac won't dim, go to sleep, start the screen saver or lock, so the visuals keep running through a whole set without anyone touching it. Leave full screen and your usual settings come back. You can turn this off in **Look**.
+
 ## 1.8.1
 - **Faster, smoother visuals.** Kinetic Text, Liquid Chrome, MilkDrop presets and logo overlays now do far less work per frame on Mac, Windows and Linux. Linux also skips drawing the hidden toolbar when it's tucked away, and MilkDrop no longer stalls the graphics pipeline between frames.
 - **Zero-wait logo and text editing.** Adding logos or typing text on Mac no longer pauses the visuals, and typing text on Linux no longer reloads fonts from disk on every keystroke. Transparent background removal on Windows and Linux now keeps semi-transparent edges crisp.

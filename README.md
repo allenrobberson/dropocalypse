@@ -119,6 +119,9 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.8.2: the screen stays on in full screen
+- 🖥 **No more dimming mid-set (Mac)**: while Dropocalypse is full screen, the Mac won't dim, sleep, start the screen saver or lock. Turn it off in **Look** if you like.
+
 ### 1.8.1: faster visuals, steadier recording & reliability fixes
 - ⚡ **Faster rendering across Mac, Windows and Linux**: instanced Kinetic Text on Mac, batched logo passes, skipped unused feedback/texture work in MilkDrop and Liquid Chrome, GPU fence sync for Linux MilkDrop, and skipped ImGui passes on Linux when the toolbar is hidden.
 - 🎬 **Steadier recording & audio**: lock-free audio ring buffer and occluded-window recording on Mac, single-copy Media Foundation buffers and proper end-of-recording drain on Windows, GPU-flipped frames and `O_CLOEXEC` pipe fixes on Linux, and crisper background removal edges.
