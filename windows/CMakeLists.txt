@@ -25,7 +25,7 @@ add_executable(Dropocalypse WIN32
     src/recorder.cpp
     src/milkdrop_host.cpp
     ../shared/remote/remote_server.cpp
-    ../shared/remote/logo_background.cpp
+    ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp
     ../shared/remote/rt_ring.cpp
     ../shared/remote/qrcodegen.c
     src/remote_json.h
@@ -68,7 +68,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME core_logic COMMAND dropocalypse_tests)
     add_executable(remote_server_tests ../shared/remote/tests/remote_server_test.cpp
-        ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/qrcodegen.c)
+        ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp ../shared/remote/qrcodegen.c)
     target_include_directories(remote_server_tests PRIVATE ../shared/remote ../shared/remote/include)
     target_link_libraries(remote_server_tests PRIVATE ws2_32 bcrypt)
     add_test(NAME remote_server COMMAND remote_server_tests)

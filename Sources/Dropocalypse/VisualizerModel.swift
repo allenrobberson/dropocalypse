@@ -72,6 +72,11 @@ final class VisualizerModel: NSObject, ObservableObject {
     /// The next image chosen in the file panel replaces this item instead of being added.
     private var pendingReplace: UUID?
     private var imageCache: [UUID: NSImage] = [:]
+    /// Animated GIF items (AnimatedLogo.swift); `animChecked` remembers files that aren't one.
+    private var animCache: [UUID: AnimatedLogo] = [:]
+    private var animChecked: Set<UUID> = []
+    /// While the "transparent background" preview is open for an animated item or corner.
+    private var animPreview: [UUID: AnimatedLogo] = [:]
 
     var hasCustomLogo: Bool { !items.isEmpty }
     var canAddItem: Bool { items.count < OverlayLayout.maxItems }
@@ -598,11 +603,26 @@ final class VisualizerModel: NSObject, ObservableObject {
         return image
     }
 
+    /// The animation of a GIF item with two or more frames (nil for everything else).
+    private func anim(for item: OverlayItem) -> AnimatedLogo? {
+        if let preview = animPreview[item.id] { return preview }
+        if let cached = animCache[item.id] { return cached }
+        guard !item.isText, !animChecked.contains(item.id), item.file.lowercased().hasSuffix(".gif"),
+              Self.isSafeSupportFile(item.file) else { return nil }
+        animChecked.insert(item.id)
+        let anim = AnimatedLogo(url: Self.supportDirectory.appendingPathComponent(item.file))
+        animCache[item.id] = anim
+        return anim
+    }
+
     /// Sends the current items to the renderer and saves them.
     private func pushItems() {
         let sources: [Renderer.ItemSource] = items.compactMap { (item: OverlayItem) -> Renderer.ItemSource? in
             if item.isText {
                 return Renderer.ItemSource.text(OverlayLayout.cleanText(item.text), font: item.font, color: item.color)
+            }
+            if let anim = self.anim(for: item) {
+                return Renderer.ItemSource.animated(key: self.imageKeyOverride[item.id] ?? item.file, anim)
             }
             guard let picture = self.image(for: item) else { return nil }
             return Renderer.ItemSource.image(key: self.imageKeyOverride[item.id] ?? item.file, picture)
@@ -653,11 +673,50 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     func loadLogo(from url: URL) {
+        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data) {
+            setAnimatedLogo(data: data, anim: anim, name: url.lastPathComponent)
+            return
+        }
         guard let image = NSImage(contentsOf: url) else {
             errorMessage = "Couldn't open \(url.lastPathComponent) as an image."
             return
         }
         setLogo(image, name: url.lastPathComponent)
+    }
+
+    /// Adds an animated GIF as a new item (or replaces the one picked with Replace…). The GIF
+    /// itself is copied, so it keeps animating after a restart.
+    func setAnimatedLogo(data: Data, anim: AnimatedLogo, name: String?) {
+        let file = "logo-\(UUID().uuidString).gif"
+        guard (try? data.write(to: Self.supportDirectory.appendingPathComponent(file))) != nil else {
+            errorMessage = "Couldn't save a copy of that GIF."
+            return
+        }
+        let item = OverlayItem(image: file, name: name ?? "Animated logo")
+        let first = anim.firstImage
+        imageCache[item.id] = first
+        animCache[item.id] = anim
+        if let target = pendingReplace ?? (canAddItem ? nil : items.last?.id),
+           let index = items.firstIndex(where: { $0.id == target }) {
+            forgetItem(items[index].id)
+            deleteFile(of: items[index])
+            items[index] = item
+            pendingReplace = nil
+        } else {
+            items.append(item)
+        }
+        settings.showLogo = true
+        errorMessage = nil
+        pushItems()
+        if let first { offerClearBackground(for: item.id, image: first) }
+    }
+
+    /// Drops everything cached for an item that's going away.
+    private func forgetItem(_ id: UUID) {
+        imageCache[id] = nil
+        animCache[id] = nil
+        animChecked.remove(id)
+        animPreview[id] = nil
     }
 
     /// Adds an image as a new item (or replaces the one picked with Replace…). When all slots
@@ -676,6 +735,7 @@ final class VisualizerModel: NSObject, ObservableObject {
         imageCache[item.id] = image
         if let target = pendingReplace ?? (canAddItem ? nil : items.last?.id),
            let index = items.firstIndex(where: { $0.id == target }) {
+            forgetItem(items[index].id)
             deleteFile(of: items[index])
             items[index] = item
             pendingReplace = nil
@@ -706,6 +766,10 @@ final class VisualizerModel: NSObject, ObservableObject {
         }
     }
     private var cornerImages: [NSImage?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+    /// Animated GIF corners (nil: a still picture, or not loaded yet; see cornerAnim).
+    private var cornerAnims: [AnimatedLogo?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+    private var cornerAnimChecked: [String] = Array(repeating: "", count: OverlayLayout.cornerCount)
+    private var cornerAnimPreview: [AnimatedLogo?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
     private var cornerKeyOverride: [String?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
 
     static var cornersURL: URL { supportDirectory.appendingPathComponent("corners.json") }
@@ -747,11 +811,22 @@ final class VisualizerModel: NSObject, ObservableObject {
         return cornerImages[c]
     }
 
+    private func cornerAnim(_ c: Int) -> AnimatedLogo? {
+        if let preview = cornerAnimPreview[c] { return preview }
+        let file = corners[c].file
+        if cornerAnimChecked[c] != file {
+            cornerAnimChecked[c] = file
+            cornerAnims[c] = file.lowercased().hasSuffix(".gif") && Self.isSafeSupportFile(file)
+                ? AnimatedLogo(url: Self.supportDirectory.appendingPathComponent(file)) : nil
+        }
+        return cornerAnims[c]
+    }
+
     private func pushCorners() {
         guard let renderer else { return }
         for c in 0..<OverlayLayout.cornerCount {
             let image = cornerImage(c)
-            renderer.setCorner(c, image: image, key: corners[c].file + (cornerKeyOverride[c] ?? ""))
+            renderer.setCorner(c, image: image, key: corners[c].file + (cornerKeyOverride[c] ?? ""), anim: cornerAnim(c))
             renderer.cornerOn[c] = cornersEnabled && corners[c].on && image != nil
             renderer.cornerSizes[c] = OverlayLayout.clampCornerSize(Float(corners[c].size))
         }
@@ -801,6 +876,28 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     func setCornerLogo(_ c: Int, from url: URL) {
         guard corners.indices.contains(c) else { return }
+        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data),
+           let first = anim.firstImage {
+            let file = "corner-\(c)-\(UUID().uuidString).gif"
+            guard (try? data.write(to: Self.supportDirectory.appendingPathComponent(file))) != nil else {
+                errorMessage = "Couldn't save a copy of that GIF."
+                return
+            }
+            deleteCornerFile(corners[c].file)
+            corners[c] = CornerLogo(on: true, file: file, name: url.lastPathComponent, size: corners[c].size)
+            cornerImages[c] = first
+            cornerAnims[c] = anim
+            cornerAnimChecked[c] = file
+            cornerAnimPreview[c] = nil
+            cornerKeyOverride[c] = nil
+            errorMessage = nil
+            saveCorners()
+            pushCorners()
+            if let (rgba, w, h) = Self.rgbaPixels(of: first), logo_has_transparency(rgba, Int32(w), Int32(h)) == 0 {
+                backgroundPrompt = BackgroundPrompt(itemID: UUID(), corner: c, original: first, rgba: rgba, width: w, height: h)
+            }
+            return
+        }
         guard let image = NSImage(contentsOf: url) else {
             errorMessage = "Couldn't open \(url.lastPathComponent) as an image."
             return
@@ -828,6 +925,9 @@ final class VisualizerModel: NSObject, ObservableObject {
         deleteCornerFile(corners[c].file)
         corners[c] = CornerLogo(size: corners[c].size)
         cornerImages[c] = nil
+        cornerAnims[c] = nil
+        cornerAnimChecked[c] = ""
+        cornerAnimPreview[c] = nil
         cornerKeyOverride[c] = nil
         saveCorners()
         pushCorners()
@@ -881,6 +981,20 @@ final class VisualizerModel: NSObject, ObservableObject {
         prompt.holes = holes
         prompt.clear = clear
         backgroundPrompt = prompt
+        // Animated GIFs: every frame loses the same background color (AnimatedLogo.swift).
+        let mode = holes ? 2 : 1
+        if let c = prompt.corner, cornerAnim(c) != nil || cornerAnimPreview[c] != nil {
+            cornerAnimPreview[c] = AnimatedLogo(url: Self.supportDirectory.appendingPathComponent(corners[c].file), clearMode: mode)
+            cornerKeyOverride[c] = "#clear\(mode)"
+            pushCorners()
+            return
+        }
+        if prompt.corner == nil, let item, anim(for: item) != nil {
+            animPreview[item.id] = AnimatedLogo(url: Self.supportDirectory.appendingPathComponent(item.file), clearMode: mode)
+            imageKeyOverride[item.id] = item.file + "#clear\(mode)"
+            pushItems()
+            return
+        }
         if let c = prompt.corner {
             cornerImages[c] = clear
             cornerKeyOverride[c] = "#clear\(holes ? 2 : 1)"
@@ -897,6 +1011,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     func finishClearBackground(keep: Bool) {
         guard let prompt = backgroundPrompt else { return }
         backgroundPrompt = nil
+        if finishAnimatedClearBackground(prompt, keep: keep) { return }
         if let c = prompt.corner {
             cornerKeyOverride[c] = nil
             if keep, let clear = prompt.clear, let file = Self.savePNG(clear, prefix: "corner-\(c)") {
@@ -924,6 +1039,45 @@ final class VisualizerModel: NSObject, ObservableObject {
             imageCache[prompt.itemID] = prompt.original
         }
         pushItems()
+    }
+
+    /// "Use it" / "Use the original" for an animated GIF: keeps a copy of the original GIF named
+    /// ".clear1.gif" or ".clear2.gif" (cleared again each time it loads). False when it's not one.
+    private func finishAnimatedClearBackground(_ prompt: BackgroundPrompt, keep: Bool) -> Bool {
+        let dir = Self.supportDirectory
+        func keepCopy(of file: String) -> String? {
+            let dest = AnimatedLogo.clearName(file, holes: prompt.holes)
+            guard dest != file else { return dest }
+            do {
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(dest))
+                try FileManager.default.copyItem(at: dir.appendingPathComponent(file), to: dir.appendingPathComponent(dest))
+                return dest
+            } catch { return nil }
+        }
+        if let c = prompt.corner {
+            guard let preview = cornerAnimPreview[c] else { return false }
+            cornerAnimPreview[c] = nil
+            cornerKeyOverride[c] = nil
+            if keep, let dest = keepCopy(of: corners[c].file) {
+                if dest != corners[c].file { deleteCornerFile(corners[c].file) }
+                corners[c].file = dest
+                cornerAnims[c] = preview
+                cornerAnimChecked[c] = dest
+                saveCorners()
+            }
+            pushCorners()
+            return true
+        }
+        guard let preview = animPreview[prompt.itemID] else { return false }
+        animPreview[prompt.itemID] = nil
+        imageKeyOverride[prompt.itemID] = nil
+        if keep, let index = items.firstIndex(where: { $0.id == prompt.itemID }), let dest = keepCopy(of: items[index].file) {
+            if dest != items[index].file { deleteFile(of: items[index]) }
+            items[index].file = dest
+            animCache[prompt.itemID] = preview
+        }
+        pushItems()
+        return true
     }
 
     /// The picture as straight RGBA bytes (at most 2048 pixels on the long side).
@@ -1036,7 +1190,7 @@ final class VisualizerModel: NSObject, ObservableObject {
     func removeItem(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         deleteFile(of: items[i])
-        imageCache[id] = nil
+        forgetItem(id)
         items.remove(at: i)
         errorMessage = nil
         pushItems()
@@ -1053,6 +1207,9 @@ final class VisualizerModel: NSObject, ObservableObject {
         for item in items { deleteFile(of: item) }
         items.removeAll()
         imageCache.removeAll()
+        animCache.removeAll()
+        animChecked.removeAll()
+        animPreview.removeAll()
         UserDefaults.standard.removeObject(forKey: "logoName")
         pushItems()
     }
@@ -1083,7 +1240,12 @@ final class VisualizerModel: NSObject, ObservableObject {
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
-                guard let data, let image = Self.decodeBoundedImage(data) else { return }
+                guard let data else { return }
+                if AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data) {
+                    DispatchQueue.main.async { self?.setAnimatedLogo(data: data, anim: anim, name: "Dropped GIF") }
+                    return
+                }
+                guard let image = Self.decodeBoundedImage(data) else { return }
                 DispatchQueue.main.async { self?.setLogo(image, name: "Dropped image") }
             }
             return true

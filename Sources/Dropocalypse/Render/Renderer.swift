@@ -86,16 +86,75 @@ final class Renderer: NSObject, MTKViewDelegate {
     var cornerSizes: [Float] = Array(repeating: OverlayLayout.cornerSizeDefault, count: OverlayLayout.cornerCount)
 
     /// A corner's picture; `key` changes whenever the picture does (nil clears the corner).
-    func setCorner(_ c: Int, image: NSImage?, key: String) {
+    /// `anim` is set for an animated GIF.
+    func setCorner(_ c: Int, image: NSImage?, key: String, anim: AnimatedLogo? = nil) {
         guard cornerTextures.indices.contains(c) else { return }
-        guard let image else {
+        guard image != nil || anim != nil else {
             cornerTextures[c] = nil
             cornerKeys[c] = ""
+            cornerAnims[c] = nil
             return
         }
         if cornerKeys[c] == key, cornerTextures[c] != nil { return }
-        cornerTextures[c] = LogoTexture.make(from: image, device: device, queue: queue)
+        if let anim {
+            let ring = makeRing(anim)
+            cornerTextures[c] = ring.first
+            cornerAnims[c] = ring.isEmpty ? nil : AnimState(anim: anim, ring: ring)
+        } else if let image {
+            cornerTextures[c] = LogoTexture.make(from: image, device: device, queue: queue)
+            cornerAnims[c] = nil
+        }
         cornerKeys[c] = key
+    }
+
+    // MARK: Animated GIF logos
+
+    /// An animated logo on screen: its frames and three textures it takes turns writing into, so
+    /// a frame still being drawn by the GPU is never overwritten.
+    private final class AnimState {
+        let anim: AnimatedLogo
+        let ring: [MTLTexture]
+        var slot = 0
+        var frame = 0
+        init(anim: AnimatedLogo, ring: [MTLTexture]) { self.anim = anim; self.ring = ring }
+    }
+    private var itemAnims: [AnimState?] = []
+    private var cornerAnims: [AnimState?] = Array(repeating: nil, count: OverlayLayout.cornerCount)
+    private var animCache: [String: AnimState] = [:]
+
+    private func makeRing(_ anim: AnimatedLogo) -> [MTLTexture] {
+        guard let first = anim.frames.first else { return [] }
+        return (0..<3).compactMap { _ in
+            LogoTexture.make(premultiplied: first, width: anim.width, height: anim.height, device: device, queue: queue)
+        }
+    }
+
+    /// Puts the right frame of each animated logo on screen (only when the frame changes).
+    private func advanceAnimations(_ seconds: Double) {
+        var changed: [MTLTexture] = []
+        func step(_ st: AnimState) -> MTLTexture? {
+            let f = st.anim.frame(at: seconds)
+            guard f != st.frame, st.anim.frames.indices.contains(f), !st.ring.isEmpty else { return nil }
+            st.frame = f
+            st.slot = (st.slot + 1) % st.ring.count
+            let tex = st.ring[st.slot]
+            st.anim.frames[f].withUnsafeBytes { buf in
+                tex.replace(region: MTLRegionMake2D(0, 0, st.anim.width, st.anim.height), mipmapLevel: 0,
+                            withBytes: buf.baseAddress!, bytesPerRow: st.anim.width * 4)
+            }
+            changed.append(tex)
+            return tex
+        }
+        for i in itemAnims.indices where i < itemTextures.count {
+            if let st = itemAnims[i], let tex = step(st) { itemTextures[i] = tex }
+        }
+        for c in cornerAnims.indices {
+            if let st = cornerAnims[c], let tex = step(st) { cornerTextures[c] = tex }
+        }
+        guard !changed.isEmpty, let cb = queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { return }
+        for tex in changed { blit.generateMipmaps(for: tex) }
+        blit.endEncoding()
+        cb.commit()   // same queue, so it runs before this frame's drawing
     }
     /// Textures by item key, so editing one text item doesn't reload every image.
     private var textureCache: [String: MTLTexture] = [:]
@@ -187,6 +246,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         itemTextures = placeholderTexture.map { [$0] } ?? []
         itemKeys = placeholderTexture != nil ? [""] : []
         itemLayers = placeholderTexture != nil ? [nil] : []
+        itemAnims = placeholderTexture != nil ? [nil] : []
     }
 
     // MARK: Logos and text
@@ -194,11 +254,14 @@ final class Renderer: NSObject, MTKViewDelegate {
     enum ItemSource {
         /// `key` identifies the image (its saved file) so its texture is reused.
         case image(key: String, NSImage)
+        /// An animated GIF.
+        case animated(key: String, AnimatedLogo)
         case text(String, font: Int, color: Int)
 
         var cacheKey: String {
             switch self {
             case .image(let key, _): return "image:" + key
+            case .animated(let key, _): return "anim:" + key
             case .text(let text, let font, let color): return "text:\(font):\(color):" + text
             }
         }
@@ -208,24 +271,40 @@ final class Renderer: NSObject, MTKViewDelegate {
     func setItems(_ sources: [ItemSource]) {
         var textures: [MTLTexture] = []
         var keys: [String] = []
+        var anims: [AnimState?] = []
         var cache: [String: MTLTexture] = [:]
+        var newAnimCache: [String: AnimState] = [:]
         for source in sources.prefix(OverlayLayout.maxItems) {
             let key = source.cacheKey
+            if case .animated(_, let anim) = source {
+                // Each animated item gets its own textures (the same GIF twice animates twice).
+                let st = keys.contains(key) ? nil : (animCache[key].flatMap { $0.anim === anim ? $0 : nil })
+                guard let state = st ?? { let r = makeRing(anim); return r.isEmpty ? nil : AnimState(anim: anim, ring: r) }()
+                else { continue }
+                textures.append(state.ring[state.slot])
+                keys.append(key)
+                anims.append(state)
+                newAnimCache[key] = state
+                continue
+            }
             var tex = textureCache[key] ?? cache[key]
             if tex == nil {
                 switch source {
                 case .image(_, let image): tex = LogoTexture.make(from: image, device: device, queue: queue)
                 case .text(let text, let font, let color):
                     tex = LogoTexture.text(text, font: font, color: color, device: device, queue: queue)
+                case .animated: break
                 }
             }
             if let tex {
                 textures.append(tex)
                 keys.append(key)
+                anims.append(nil)
                 cache[key] = tex
             }
         }
         textureCache = cache
+        animCache = newAnimCache
         // Prune layer cache to current keys; actual splitting runs lazily only when Logo Layers are enabled.
         var newLayerCache: [String: ItemLayers] = [:]
         var layers: [ItemLayers?] = []
@@ -242,17 +321,20 @@ final class Renderer: NSObject, MTKViewDelegate {
             textures = [placeholder]
             keys = [""]
             layers = [nil]
+            anims = [nil]
         }
         itemTextures = textures
         itemKeys = keys
         itemLayers = layers
+        itemAnims = anims
     }
 
     /// Lazily splits any items not yet split, only called when Logo Layers are turned on.
     private func ensureItemLayers() {
         for i in 0..<itemTextures.count {
             let key = i < itemKeys.count ? itemKeys[i] : ""
-            guard !key.isEmpty else { continue }
+            // Animated logos aren't split: their shapes change from frame to frame.
+            guard !key.isEmpty, !key.hasPrefix("anim:") else { continue }
             if let known = layerCache[key] {
                 itemLayers[i] = known.textures.count > 1 ? known : nil
                 continue
@@ -407,6 +489,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let dt = min(max(Float(now - lastTime), 0), 0.05)
         lastTime = now
         let t = Float(now - startTime)
+        advanceAnimations(now - startTime)
 
         // Audio: read the newest features right before drawing (lowest latency path).
         let analysis = capture.analysis

@@ -1541,6 +1541,8 @@ bool Renderer::init(std::wstring& error) {
 void Renderer::setCorner(int corner, const LogoImage* img) {
     if (corner < 0 || corner >= kCornerCount) return;
     GLuint& tex = cornerTex_[corner];
+    cornerAnim_[corner].reset();
+    cornerAnimFrame_[corner] = 0;
     if (!img || img->width <= 0 || img->height <= 0) {
         if (tex) glDeleteTextures(1, &tex);
         tex = 0;
@@ -1560,6 +1562,24 @@ void Renderer::setCorner(int corner, const LogoImage* img) {
     const float zero[4] = {0, 0, 0, 0};
     glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, zero);
     cornerAspect_[corner] = (float)img->width / (float)img->height;
+    cornerAnim_[corner] = img->anim;
+}
+
+/// Puts the right frame of each animated logo in its texture (only when the frame changes).
+void Renderer::advanceAnimations(double seconds) {
+    auto show = [&](const std::shared_ptr<const LogoAnim>& a, int& current, GLuint tex) {
+        if (!a || !tex || a->frames.size() < 2) return;
+        const int f = a->frameAt(seconds * 1000.0);
+        if (f == current || f < 0 || f >= (int)a->frames.size()) return;
+        current = f;
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, a->width, a->height, GL_RGBA, GL_UNSIGNED_BYTE, a->frames[f].data());
+        glGenerateMipmap(GL_TEXTURE_2D);
+    };
+    for (int i = 0; i < itemCount_ && i < kMaxOverlayItems; ++i) show(logoAnim_[i], logoAnimFrame_[i], logoTex_[i]);
+    for (int c = 0; c < kCornerCount; ++c) show(cornerAnim_[c], cornerAnimFrame_[c], cornerTex_[c]);
 }
 
 void Renderer::setItems(const std::vector<LogoImage>& images) {
@@ -1588,11 +1608,14 @@ void Renderer::setItems(const std::vector<LogoImage>& images) {
         const float zero[4] = {0, 0, 0, 0};
         glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, zero);
         logoAspect_[count] = (float)img->width / (float)img->height;
+        logoAnim_[count] = img->anim;
+        logoAnimFrame_[count] = 0;
 
-        // Split the item into its separate shapes so they can jump on their own.
+        // Split the item into its separate shapes so they can jump on their own. Not for
+        // animated logos: their shapes change from frame to frame.
         clearLayers(count);
         ItemLayers& il = layers_[count];
-        LayerSplit split = splitLogoLayers(img->rgba.data(), img->width, img->height);
+        LayerSplit split = img->anim ? LayerSplit() : splitLogoLayers(img->rgba.data(), img->width, img->height);
         for (int l = 0; split.layers.size() > 1 && l < (int)split.layers.size(); ++l) {
             int lw = 0, lh = 0;
             std::vector<uint8_t> px = extractLogoLayer(img->rgba.data(), split, l, lw, lh);
@@ -1620,6 +1643,7 @@ void Renderer::setItems(const std::vector<LogoImage>& images) {
         if (logoTex_[i]) glDeleteTextures(1, &logoTex_[i]);
         logoTex_[i] = 0;
         clearLayers(i);
+        logoAnim_[i].reset();
     }
     itemCount_ = count;
 }
@@ -1853,6 +1877,7 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
     spectrum_.update(analysis, sampleRate);
 
     updateScene(now, dt, st);
+    advanceAnimations(now);
     VisualScene scene = blendedScene();
 
     // ---- MilkDrop: fade its picture in and out with the style blend; projectM itself blends

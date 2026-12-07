@@ -47,11 +47,19 @@ int logo_has_transparency(const uint8_t* rgba, int width, int height) {
     return clear > sampled * 0.005 ? 1 : 0;
 }
 
-void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int fullH, int holes) {
-    if (!src || !dst || fullW <= 0 || fullH <= 0) return;
+} // extern "C"
+
+namespace {
+
+/// The remover. With `fixed`, that background color is used instead of looking at this picture's
+/// edge (so every frame of an animation loses the same color); `found` gets the color it used.
+/// Returns false when there was nothing to clear.
+bool removeBackground(const uint8_t* src, uint8_t* dst, int fullW, int fullH, int holes, const double* fixed,
+                      double* found) {
+    if (!src || !dst || fullW <= 0 || fullH <= 0) return false;
     if (dst != src) std::memcpy(dst, src, (size_t)fullW * fullH * 4);
     const Box box = visibleBox(src, fullW, fullH);
-    if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
+    if (box.x1 <= box.x0 || box.y1 <= box.y0) return false;
     // Work on the visible part only, then write it back into place.
     const int w = box.x1 - box.x0, h = box.y1 - box.y0;
     const size_t n = (size_t)w * h;
@@ -61,27 +69,33 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
     std::vector<uint8_t> outAlpha(n);
     for (size_t p = 0; p < n; ++p) outAlpha[p] = in[p * 4 + 3];
 
-    // The most common edge color (in 4-bit buckets), then the average of the real colors in it.
-    auto bucket = [&](size_t p) {
-        const uint8_t* c = &in[p * 4];
-        return (c[0] >> 4) << 8 | (c[1] >> 4) << 4 | (c[2] >> 4);
-    };
-    int counts[4096]{};
     auto eachEdge = [&](auto&& fn) {
         for (int x = 0; x < w; ++x) { fn((size_t)x); fn((size_t)(h - 1) * w + x); }
         for (int y = 0; y < h; ++y) { fn((size_t)y * w); fn((size_t)y * w + w - 1); }
     };
-    eachEdge([&](size_t p) { ++counts[bucket(p)]; });
-    int best = 0, bestN = -1;
-    for (int i = 0; i < 4096; ++i)
-        if (counts[i] > bestN) { bestN = counts[i]; best = i; }
-    double R = 0, G = 0, B = 0, N = 0;
-    eachEdge([&](size_t p) {
-        if (bucket(p) != best) return;
-        R += in[p * 4]; G += in[p * 4 + 1]; B += in[p * 4 + 2]; ++N;
-    });
-    if (N == 0) return;
-    R /= N; G /= N; B /= N;
+    double R = 0, G = 0, B = 0;
+    if (fixed) {
+        R = fixed[0]; G = fixed[1]; B = fixed[2];
+    } else {
+        // The most common edge color (in 4-bit buckets), then the average of the real colors in it.
+        auto bucket = [&](size_t p) {
+            const uint8_t* c = &in[p * 4];
+            return (c[0] >> 4) << 8 | (c[1] >> 4) << 4 | (c[2] >> 4);
+        };
+        std::vector<int> counts(4096, 0);
+        eachEdge([&](size_t p) { ++counts[bucket(p)]; });
+        int best = 0, bestN = -1;
+        for (int i = 0; i < 4096; ++i)
+            if (counts[i] > bestN) { bestN = counts[i]; best = i; }
+        double N = 0;
+        eachEdge([&](size_t p) {
+            if (bucket(p) != best) return;
+            R += in[p * 4]; G += in[p * 4 + 1]; B += in[p * 4 + 2]; ++N;
+        });
+        if (N == 0) return false;
+        R /= N; G /= N; B /= N;
+    }
+    if (found) { found[0] = R; found[1] = G; found[2] = B; }
 
     const double T = 42;   // how far from the background color still counts as background
     const double T2 = T * T;
@@ -133,6 +147,29 @@ void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int ful
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
             dst[((size_t)(y + box.y0) * fullW + x + box.x0) * 4 + 3] = outAlpha[(size_t)y * w + x];
+    return true;
+}
+
+} // namespace
+
+extern "C" {
+
+void logo_remove_background(const uint8_t* src, uint8_t* dst, int fullW, int fullH, int holes) {
+    removeBackground(src, dst, fullW, fullH, holes, nullptr, nullptr);
+}
+
+void logo_remove_background_frames(const uint8_t* src, uint8_t* dst, int w, int h, int frames, int holes) {
+    if (!src || !dst || w <= 0 || h <= 0 || frames <= 0) return;
+    const size_t fb = (size_t)w * h * 4;
+    double color[3];
+    // The first frame decides the color; every frame then loses that same color, so the
+    // background doesn't flicker when the moniker touches an edge in some frames.
+    if (!removeBackground(src, dst, w, h, holes, nullptr, color)) {
+        if (dst != src) std::memcpy(dst, src, fb * (size_t)frames);
+        return;
+    }
+    for (int f = 1; f < frames; ++f)
+        removeBackground(src + fb * f, dst + fb * f, w, h, holes, color, nullptr);
 }
 
 // ---- A small PNG writer: stored (uncompressed) deflate blocks, so no zlib is needed.

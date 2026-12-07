@@ -1562,6 +1562,8 @@ void Renderer::setCorner(int corner, const LogoImage* img) {
     if (!device_ || corner < 0 || corner >= kCornerCount) return;
     cornerTex_[corner].Reset();
     cornerSRV_[corner].Reset();
+    cornerAnim_[corner].reset();
+    cornerAnimFrame_[corner] = 0;
     if (!img || img->width <= 0 || img->height <= 0) return;
     D3D11_TEXTURE2D_DESC d{};
     d.Width = img->width;
@@ -1582,6 +1584,24 @@ void Renderer::setCorner(int corner, const LogoImage* img) {
     cornerTex_[corner] = tex;
     cornerSRV_[corner] = srv;
     cornerAspect_[corner] = (float)img->width / (float)img->height;
+    cornerAnim_[corner] = img->anim;
+}
+
+/// Puts the right frame of each animated logo in its texture (only when the frame changes).
+void Renderer::advanceAnimations(double seconds) {
+    auto show = [&](const std::shared_ptr<const LogoAnim>& a, int& current, ID3D11Texture2D* tex,
+                    ID3D11ShaderResourceView* srv) {
+        if (!a || !tex || !srv || a->frames.size() < 2) return;
+        const int f = a->frameAt(seconds * 1000.0);
+        if (f == current || f < 0 || f >= (int)a->frames.size()) return;
+        current = f;
+        ctx_->UpdateSubresource(tex, 0, nullptr, a->frames[f].data(), a->width * 4, 0);
+        ctx_->GenerateMips(srv);
+    };
+    for (int i = 0; i < itemCount_ && i < kMaxOverlayItems; ++i)
+        show(logoAnim_[i], logoAnimFrame_[i], logoTex_[i].Get(), logoSRV_[i].Get());
+    for (int c = 0; c < kCornerCount; ++c)
+        show(cornerAnim_[c], cornerAnimFrame_[c], cornerTex_[c].Get(), cornerSRV_[c].Get());
 }
 
 void Renderer::setItems(const std::vector<LogoImage>& images) {
@@ -1611,11 +1631,14 @@ void Renderer::setItems(const std::vector<LogoImage>& images) {
         logoTex_[count] = tex;
         logoSRV_[count] = srv;
         logoAspect_[count] = (float)img.width / (float)img.height;
+        logoAnim_[count] = img.anim;
+        logoAnimFrame_[count] = 0;
 
-        // Split the item into its separate shapes so they can jump on their own.
+        // Split the item into its separate shapes so they can jump on their own. Not for
+        // animated logos: their shapes change from frame to frame.
         ItemLayers& il = layers_[count];
         il = ItemLayers();
-        LayerSplit split = splitLogoLayers(img.rgba.data(), img.width, img.height);
+        LayerSplit split = img.anim ? LayerSplit() : splitLogoLayers(img.rgba.data(), img.width, img.height);
         for (int l = 0; split.layers.size() > 1 && l < (int)split.layers.size(); ++l) {
             int lw = 0, lh = 0;
             std::vector<uint8_t> px = extractLogoLayer(img.rgba.data(), split, l, lw, lh);
@@ -1642,6 +1665,7 @@ void Renderer::setItems(const std::vector<LogoImage>& images) {
         logoTex_[i].Reset();
         logoSRV_[i].Reset();
         layers_[i] = ItemLayers();
+        logoAnim_[i].reset();
     }
     itemCount_ = count;
 }
@@ -1870,6 +1894,7 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     spectrum_.update(analysis, sampleRate);
 
     updateScene(now, dt, st);
+    advanceAnimations(now);
     VisualScene scene = blendedScene();
 
     // ---- MilkDrop: fade its picture in and out with the style blend; projectM itself blends

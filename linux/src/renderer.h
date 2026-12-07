@@ -5,6 +5,7 @@
 #include "core_logic.h"
 #include "scenes.h"
 #include "logo_layers.h"
+#include "logo_anim.h"
 
 #include "gl.h"
 #include "milkdrop_host.h"
@@ -58,10 +59,13 @@ struct RenderSettings {
 /// Premultiplied RGBA8 image, rows top to bottom.
 struct LogoImage {
     int width = 0, height = 0;
-    std::vector<uint8_t> rgba;
+    std::vector<uint8_t> rgba;   // the first frame for an animated logo
+    std::shared_ptr<const LogoAnim> anim;   // set for animated GIFs (2 or more frames)
 };
 
-bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error);
+/// gifClear: for animated GIFs, -1 follows the file name (logo_anim.h), 0 as is, 1 transparent
+/// background, 2 also enclosed areas.
+bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error, int gifClear = -1);
 LogoImage placeholderLogo();
 /// Draws a text item (font and color indexes from core_logic.h) with a dark outline, ready to
 /// use like a logo image. Returns an empty image if no font could be loaded.
@@ -175,6 +179,12 @@ private:
     GLuint cornerTex_[kCornerCount] = {0, 0, 0, 0};
     float cornerAspect_[kCornerCount] = {1, 1, 1, 1};
     int itemCount_ = 0;
+    /// Animated GIF logos: their frames, and the frame each texture holds now.
+    std::shared_ptr<const LogoAnim> logoAnim_[kMaxOverlayItems];
+    int logoAnimFrame_[kMaxOverlayItems] = {0, 0, 0, 0};
+    std::shared_ptr<const LogoAnim> cornerAnim_[kCornerCount];
+    int cornerAnimFrame_[kCornerCount] = {0, 0, 0, 0};
+    void advanceAnimations(double seconds);
 
     /// Each item split into its separate shapes, one texture per shape.
     struct ItemLayers {

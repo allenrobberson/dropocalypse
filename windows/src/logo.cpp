@@ -38,7 +38,34 @@ static LogoImage trimAndPad(const std::vector<uint8_t>& px, int w, int h) {
     return out;
 }
 
-bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error) {
+/// Animated GIFs (two or more frames) go through the shared decoder (logo_anim.h).
+static bool loadAnimatedGif(const std::wstring& path, LogoImage& out, int gifClear) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    std::vector<uint8_t> data;
+    if (GetFileSizeEx(f, &size) && size.QuadPart > 6 && size.QuadPart < (256ll << 20)) {
+        data.resize((size_t)size.QuadPart);
+        DWORD got = 0;
+        if (!ReadFile(f, data.data(), (DWORD)data.size(), &got, nullptr) || got != data.size()) data.clear();
+    }
+    CloseHandle(f);
+    if (!logo_is_gif(data.data(), data.size())) return false;
+    if (gifClear < 0) {
+        const int n = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), (int)path.size(), nullptr, 0, nullptr, nullptr);
+        std::string utf8((size_t)std::max(0, n), '\0');
+        if (n > 0) WideCharToMultiByte(CP_UTF8, 0, path.c_str(), (int)path.size(), utf8.data(), n, nullptr, nullptr);
+        gifClear = gifClearModeFromPath(utf8);
+    }
+    LogoImage img;
+    if (!decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize, gifClear, img.width, img.height, img.rgba, img.anim))
+        return false;
+    out = std::move(img);
+    return true;
+}
+
+bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error, int gifClear) {
+    if (loadAnimatedGif(path, out, gifClear)) return true;
     ComPtr<IWICImagingFactory> factory;
     HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
     ComPtr<IWICBitmapDecoder> decoder;

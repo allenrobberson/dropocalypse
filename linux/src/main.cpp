@@ -2190,6 +2190,20 @@ static int backgroundPromptSlot() {
 /// Shows the transparent version on the visuals (premultiplied, as the renderer wants it).
 static void showClearBackground(int slot) {
     const LogoImage& o = gBg.original;
+    if (o.anim) {
+        // Animated GIF: every frame loses the same background color (logo_anim.h).
+        LogoImage img;
+        std::wstring err;
+        if (!loadLogoImage(widen(gBg.file), img, err, gBg.holes ? 2 : 1)) return;
+        if (slot >= kCornerSlot) {
+            g.cornerImages[slot - kCornerSlot] = std::move(img);
+            applyCorner(slot - kCornerSlot);
+            return;
+        }
+        g.itemImages[slot] = std::move(img);
+        applyItems();
+        return;
+    }
     // Loaded logos are premultiplied RGBA; un-premultiply into straight alpha before removing the
     // background so edge colors aren't darkened twice and saved PNGs carry standard straight alpha.
     std::vector<uint8_t> straight = o.rgba;
@@ -2220,6 +2234,25 @@ static void showClearBackground(int slot) {
 
 /// Keeps the transparent version (saved as a PNG, so it stays after a restart) or goes back.
 static void finishBackgroundPrompt(int slot, bool keep) {
+    if (gBg.original.anim && slot >= 0) {
+        // Animated GIF: keep a copy of the original named ".clear1.gif"/".clear2.gif"; it's made
+        // transparent again each time it loads (GIF can't store the soft edges).
+        std::string& file = slot >= kCornerSlot ? g.settings.corners[slot - kCornerSlot].file : g.settings.items[slot].file;
+        const std::string dest = narrow(dataPath(fileNameOf(widen(gifClearName(file, gBg.holes)))));
+        if (keep && (dest == file || copyItemFile(widen(file), widen(dest)))) {
+            const bool own = slot >= kCornerSlot ? isOwnDataFile(file) : isOwnItemFile(g.settings.items[slot]);
+            if (own && dest != file) deleteItemFile(widen(file));
+            file = dest;
+        } else if (slot >= kCornerSlot) {
+            g.cornerImages[slot - kCornerSlot] = gBg.original;
+            applyCorner(slot - kCornerSlot);
+        } else {
+            g.itemImages[slot] = gBg.original;
+            applyItems();
+        }
+        gBg = BackgroundPrompt();
+        return;
+    }
     if (slot >= kCornerSlot) {
         const int c = slot - kCornerSlot;
         CornerLogoInfo& ci = g.settings.corners[c];

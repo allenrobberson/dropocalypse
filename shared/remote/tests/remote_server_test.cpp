@@ -2,6 +2,7 @@
 // uploads, Disconnect, the QR encoder and the schema. Talks to the server over 127.0.0.1.
 #include "remote_server.h"
 #include "logo_background.h"
+#include "logo_gif.h"
 
 #include <vector>
 
@@ -130,6 +131,42 @@ static void testBackgroundRemoval() {
     logo_remove_background(padded.data(), padded.data(), pw, ph, 0);
     CHECK(padded[((size_t)10 * pw + 10) * 4 + 3] == 0);                  // background corner
     CHECK(padded[((size_t)(12 + 10) * pw + 22 + 10) * 4 + 3] == 255);     // the ring
+}
+
+/// Animated GIF logos: an 8x6, 2-frame GIF (blue background, a red 2x2 square that moves right;
+/// the second frame only redraws a 4x2 patch on top of the first).
+static void testAnimatedGif() {
+    static const uint8_t gif[] = {0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x08, 0x00, 0x06, 0x00, 0x81, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x04, 0x07, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x06, 0x00, 0x00, 0x08, 0x11, 0x00, 0x03, 0x08, 0x1c, 0x48, 0xb0, 0xe0, 0x40, 0x00, 0x00, 0x0c, 0x22, 0x34, 0xc8, 0x90, 0x61, 0x40, 0x00, 0x21, 0xf9, 0x04, 0x04, 0x0f, 0x00, 0x00, 0x00, 0x2c, 0x02, 0x00, 0x02, 0x00, 0x04, 0x00, 0x02, 0x00, 0x81, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x09, 0x00, 0x03, 0x04, 0x00, 0x00, 0x40, 0x20, 0xc1, 0x80, 0x00, 0x3b};
+    CHECK(logo_is_gif(gif, sizeof gif));
+    CHECK(!logo_is_gif(gif + 1, sizeof gif - 1));
+    logo_gif g;
+    CHECK(logo_gif_decode(gif, sizeof gif, 4096, 100, (size_t)1 << 20, &g) == 1);
+    CHECK(g.width == 8 && g.height == 6 && g.frame_count == 2);
+    if (g.frame_count != 2) return;
+    CHECK(g.delays_ms[0] == 70 && g.delays_ms[1] == 150);
+    auto px = [&](const uint8_t* f, int x, int y) { return f + ((size_t)y * g.width + x) * 4; };
+    const uint8_t* f0 = g.rgba;
+    const uint8_t* f1 = g.rgba + (size_t)g.width * g.height * 4;
+    CHECK(px(f0, 2, 2)[0] == 255 && px(f0, 2, 2)[2] == 0);     // red square, frame 1
+    CHECK(px(f0, 4, 2)[2] == 255);                             // background
+    CHECK(px(f1, 4, 2)[0] == 255 && px(f1, 4, 2)[2] == 0);     // moved right in frame 2
+    CHECK(px(f1, 2, 2)[2] == 255);                             // old spot repainted blue
+    CHECK(px(f1, 0, 5)[2] == 255 && px(f1, 0, 5)[3] == 255);   // untouched area kept from frame 1
+    CHECK(logo_gif_frame_at(g.delays_ms, 2, 10) == 0);
+    CHECK(logo_gif_frame_at(g.delays_ms, 2, 100) == 1);
+    CHECK(logo_gif_frame_at(g.delays_ms, 2, 230) == 0);         // loops
+    std::vector<uint8_t> clear((size_t)g.width * g.height * 4 * 2);
+    logo_remove_background_frames(g.rgba, clear.data(), g.width, g.height, 2, 0);
+    const uint8_t* c1 = clear.data() + (size_t)g.width * g.height * 4;
+    CHECK(clear[3] == 0 && c1[3] == 0);                          // blue gone in both frames
+    CHECK(px(c1, 4, 2)[3] > 0 && px(clear.data(), 2, 2)[3] > 0); // the square stays
+    logo_gif_free(&g);
+    // Scaled down to fit, and junk is refused.
+    CHECK(logo_gif_decode(gif, sizeof gif, 4, 100, (size_t)1 << 20, &g) == 1);
+    CHECK(g.width == 4 && g.height == 3);
+    logo_gif_free(&g);
+    const uint8_t junk[] = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0, 0x2c};
+    CHECK(logo_gif_decode(junk, sizeof junk, 4096, 100, (size_t)1 << 20, &g) == 0);
 }
 
 int main() {
@@ -274,6 +311,7 @@ int main() {
 
     remote_stop(s);
     testBackgroundRemoval();
+    testAnimatedGif();
     if (failures) {
         std::printf("%d remote server test(s) failed\n", failures);
         return 1;

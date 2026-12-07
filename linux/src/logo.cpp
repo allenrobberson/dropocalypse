@@ -46,7 +46,21 @@ static LogoImage trimAndPad(const std::vector<uint8_t>& px, int w, int h) {
     return out;
 }
 
-bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error) {
+static bool readFile(const char* path, std::vector<unsigned char>& data);
+
+bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error, int gifClear) {
+    {   // Animated GIFs (two or more frames) go through the shared decoder (logo_anim.h).
+        std::vector<unsigned char> data;
+        const std::string p8 = narrow(path);
+        if (readFile(p8.c_str(), data) && logo_is_gif(data.data(), data.size())) {
+            LogoImage img;
+            if (decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize, gifClear < 0 ? gifClearModeFromPath(p8) : gifClear,
+                                   img.width, img.height, img.rgba, img.anim)) {
+                out = std::move(img);
+                return true;
+            }
+        }
+    }
     int w = 0, h = 0, n = 0;
     unsigned char* data = stbi_load(narrow(path).c_str(), &w, &h, &n, 4);
     if (!data || w <= 0 || h <= 0) {

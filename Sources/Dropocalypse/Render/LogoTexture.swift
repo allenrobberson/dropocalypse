@@ -116,6 +116,25 @@ enum LogoTexture {
         return upload(ctx, device: device, queue: queue)
     }
 
+    /// A texture from premultiplied RGBA bytes (an animated logo's frame), with mipmaps.
+    static func make(premultiplied px: [UInt8], width w: Int, height h: Int, device: MTLDevice,
+                     queue: MTLCommandQueue) -> MTLTexture? {
+        guard w > 0, h > 0, px.count >= w * h * 4 else { return nil }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: true)
+        d.usage = [.shaderRead]
+        d.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        guard let tex = device.makeTexture(descriptor: d) else { return nil }
+        px.withUnsafeBytes { buf in
+            tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: buf.baseAddress!, bytesPerRow: w * 4)
+        }
+        if let cb = queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: tex)
+            blit.endEncoding()
+            cb.commit()
+        }
+        return tex
+    }
+
     private static func upload(_ ctx: CGContext, device: MTLDevice, queue: MTLCommandQueue) -> MTLTexture? {
         guard let data = ctx.data else { return nil }
         let w = ctx.width, h = ctx.height

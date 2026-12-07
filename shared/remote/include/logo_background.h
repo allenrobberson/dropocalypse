@@ -21,6 +21,10 @@ int logo_has_transparency(const uint8_t* rgba, int width, int height);
  * `dst` may be the same buffer as `src`. */
 void logo_remove_background(const uint8_t* src, uint8_t* dst, int width, int height, int holes);
 
+/* The same for every frame of an animation (frames one after another, each width*height*4
+ * bytes). The first frame decides the background color and every frame loses that same color. */
+void logo_remove_background_frames(const uint8_t* src, uint8_t* dst, int width, int height, int frames, int holes);
+
 /* A PNG file of the image (stored, not compressed, so it needs no zlib). Free it with
  * logo_free(). Returns NULL on failure. */
 uint8_t* logo_encode_png(const uint8_t* rgba, int width, int height, size_t* size);
