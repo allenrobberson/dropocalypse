@@ -114,26 +114,35 @@ jobs:
             if ($inSection -and $line.Trim()) { $notes = ($notes + " " + $line.Trim()).Trim() }
           }
           if (-not $notes.Contains($env:STORE_VERSION)) {
-            Write-Host "::warning::docs/microsoft-store/listing.md has no notes for $($env:STORE_VERSION); keeping the previous What's new text."
-          } else {
-            try {
-              $raw = (msstore submission get $productId 2>&1 | Out-String)
-              $start = $raw.IndexOf('{'); $end = $raw.LastIndexOf('}')
-              if ($start -lt 0 -or $end -le $start) { throw "no submission JSON" }
-              $sub = $raw.Substring($start, $end - $start + 1) | ConvertFrom-Json
-              $langs = @($sub.listings.PSObject.Properties)
-              if ($langs.Count -eq 0) { throw "the submission has no listings" }
-              foreach ($l in $langs) {
-                if ($null -eq $l.Value.baseListing) { continue }
-                $l.Value.baseListing | Add-Member -NotePropertyName releaseNotes -NotePropertyValue $notes -Force
-                Write-Host "What's new set for $($l.Name)"
-              }
-              $sub | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 submission.json
-              msstore submission update $productId --payload submission.json
-              if ($LASTEXITCODE -ne 0) { throw "msstore submission update failed" }
-            } catch {
-              Write-Host "::warning::Couldn't set What's new automatically ($($_.Exception.Message)). The package is still submitted; edit the text in Partner Center if needed."
+            Write-Host "::warning::docs/microsoft-store/listing.md has no notes for $($env:STORE_VERSION); What's new keeps the older notes under the version line."
+          }
+          # Every release puts its version number at the top of the description and of What's new,
+          # so anyone can see on the public Store page which version is live.
+          $versionLine = "Version $($env:STORE_VERSION)"
+          try {
+            $raw = (msstore submission get $productId 2>&1 | Out-String)
+            $start = $raw.IndexOf('{'); $end = $raw.LastIndexOf('}')
+            if ($start -lt 0 -or $end -le $start) { throw "no submission JSON" }
+            $sub = $raw.Substring($start, $end - $start + 1) | ConvertFrom-Json
+            $langs = @($sub.listings.PSObject.Properties)
+            if ($langs.Count -eq 0) { throw "the submission has no listings" }
+            foreach ($l in $langs) {
+              $b = $l.Value.baseListing
+              if ($null -eq $b) { continue }
+              # Description: replace any earlier "Version x.y.z" first line, then add the current one.
+              $desc = "$($b.description)" -replace '^\s*Version \d+\.\d+\.\d+[^\r\n]*(\r?\n)+', ''
+              $b | Add-Member -NotePropertyName description -NotePropertyValue "$versionLine`n`n$desc" -Force
+              # What's new: "Version x.y.z." then the notes from listing.md.
+              $rn = if ($notes) { "$versionLine. $notes" } else { "$versionLine." }
+              if ($rn.Length -gt 1500) { $rn = $rn.Substring(0, 1497) + "..." }
+              $b | Add-Member -NotePropertyName releaseNotes -NotePropertyValue $rn -Force
+              Write-Host "Description and What's new set to $versionLine for $($l.Name)"
             }
+            $sub | ConvertTo-Json -Depth 30 | Set-Content -Encoding utf8 submission.json
+            msstore submission update $productId --payload submission.json
+            if ($LASTEXITCODE -ne 0) { throw "msstore submission update failed" }
+          } catch {
+            Write-Host "::warning::Couldn't set the version line automatically ($($_.Exception.Message)). The package is still submitted; edit the text in Partner Center if needed."
           }
           msstore submission publish $productId
           if ($LASTEXITCODE -ne 0) { throw "msstore submission publish failed. The draft is in Partner Center: submit it there, or delete it and run this again." }

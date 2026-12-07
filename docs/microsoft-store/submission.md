@@ -54,3 +54,7 @@ The workflow builds the MSIX, then runs `msstore publish` for Store ID `9N1TJ9D5
 If Partner Center still has a draft submission that was created in the browser, the CLI cannot upload into it. Delete that draft and run the workflow again. Don't do that to a submission that is already in certification.
 
 After a successful run, certification starts on its own. The listing, age ratings and price from the previous submission are kept.
+
+## Version number on the public Store page
+
+Every automatic Store release (the **Microsoft Store** workflow, started by each GitHub release) puts `Version X.Y.Z` as the first line of the listing's description and at the start of **What's new in this version**. The previous version line is replaced, never stacked, so the public page at https://apps.microsoft.com/detail/9N1TJ9D5R5C8 always shows which version is live. The rest of What's new comes from the `## What's new in this version` section of `docs/microsoft-store/listing.md`.
