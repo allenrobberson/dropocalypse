@@ -2,6 +2,11 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.9.0
+- 🎞 **Animated GIF logos** (Mac, Windows, Linux). A shared decoder (`shared/remote/logo_gif.cpp`) composes every frame the way browsers do (transparency, disposal, interlace, local palettes), scales to the logo size limit and crops all frames to one box. Items and corner logos animate by swapping frames into their texture (Metal uses a 3-texture ring). Logo layers (wave/explode/scatter) skip animated logos.
+- 🧽 **Transparent backgrounds for GIFs.** The background color from the first frame is cleared from every frame. The kept result is the original GIF renamed `.clear1.gif` / `.clear2.gif` and cleared again on load (GIF can't store soft edges).
+- 🚫 **Size limits.** GIFs over 32 MB, over 400 frames, or needing more than 384 MB of frames at logo size are refused with a message saying how many frames fit. The phone remote doesn't take GIFs.
+
 ## 1.8.4
 - 🏪 **Version on the Microsoft Store page.** Store releases now start the listing description with `Version X.Y.Z` (replacing the previous line) and fill **What's new in this version** with the last three versions from `docs/whats-new.md`, newest first, shortened to fit the 1,500-character limit. No app changes.
 

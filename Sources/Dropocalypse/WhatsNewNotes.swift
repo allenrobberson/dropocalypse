@@ -3,6 +3,11 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.9.0", [
+            "**Animated GIF logos.** Add a GIF as a logo or a corner logo and it plays on its own loop, using the GIF's own timing. Add them on the computer: Add Logo, Replace or drag and drop.",
+            "**Transparent backgrounds for GIFs.** A GIF with a solid background gets the usual offer to make it transparent, and every frame loses the same color, so nothing flickers. It stays transparent after a restart.",
+            "**Too-large GIFs are refused with a clear message.** Up to 32 MB and 400 frames (fewer for very big GIFs: the message says how many fit).",
+        ]),
         ("1.8.4", [
             "**Maintenance update.** No changes to how the app works. The Microsoft Store page now shows which version is live and the notes for the last three updates.",
         ]),

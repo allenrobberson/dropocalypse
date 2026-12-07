@@ -119,6 +119,11 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.9.0: animated GIF logos
+- 🎞 **Animated GIF logos**: add a GIF as a logo or corner logo and it plays on its own loop.
+- 🧽 **Transparent GIF backgrounds**: the background is cleared from every frame, no flicker.
+- 🚫 Too-large GIFs (over 32 MB or too many frames) are refused with a clear message.
+
 ### 1.8.4: maintenance
 - 🏪 The Microsoft Store page now shows the live version and the last three updates' notes. No app changes.
 
