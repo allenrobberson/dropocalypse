@@ -3,6 +3,9 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.8.4", [
+            "**Maintenance update.** No changes to how the app works. The Microsoft Store page now shows which version is live and the notes for the last three updates.",
+        ]),
         ("1.8.3", [
             "**The menu bar and toolbar hide again in full screen (Mac).** 1.8.2 kept bringing them back every so often. The screen still stays on in full screen.",
         ]),

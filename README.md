@@ -119,6 +119,9 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.8.4: maintenance
+- 🏪 The Microsoft Store page now shows the live version and the last three updates' notes. No app changes.
+
 ### 1.8.3: full screen fix
 - 🐛 **Menu bar and toolbar hide again in full screen (Mac)**, and the screen still stays on.
 

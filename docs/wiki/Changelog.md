@@ -2,6 +2,9 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.8.4
+- 🏪 **Version on the Microsoft Store page.** Store releases now start the listing description with `Version X.Y.Z` (replacing the previous line) and fill **What's new in this version** with the last three versions from `docs/whats-new.md`, newest first, shortened to fit the 1,500-character limit. No app changes.
+
 ## 1.8.3
 - 🐛 **Menu bar and toolbar hide again in full screen (Mac).** The 30-second user-activity declaration from 1.8.2 is gone: it woke the pointer and kept revealing the hidden bars. The `PreventUserIdleDisplaySleep` assertion alone keeps the display on (no dimming, sleep, screen saver or idle lock), as video players do.
 
