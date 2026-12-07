@@ -57,4 +57,6 @@ After a successful run, certification starts on its own. The listing, age rating
 
 ## Version number on the public Store page
 
-Every automatic Store release (the **Microsoft Store** workflow, started by each GitHub release) puts `Version X.Y.Z` as the first line of the listing's description and at the start of **What's new in this version**. The previous version line is replaced, never stacked, so the public page at https://apps.microsoft.com/detail/9N1TJ9D5R5C8 always shows which version is live. The rest of What's new comes from the `## What's new in this version` section of `docs/microsoft-store/listing.md`.
+Every automatic Store release (the **Microsoft Store** workflow, started by each GitHub release) puts `Version X.Y.Z` as the first line of the listing's description. The previous version line is replaced, never stacked, so the public page at https://apps.microsoft.com/detail/9N1TJ9D5R5C8 always shows which version is live.
+
+**What's new in this version** is filled with the notes of the last 3 versions from `docs/whats-new.md` (the same notes the app shows), newest first, each starting with `Version X.Y.Z:`. If they don't fit Microsoft's 1,500-character limit, each note is shortened to its first two sentences, then to its headline.

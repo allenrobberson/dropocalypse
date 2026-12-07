@@ -48,6 +48,7 @@ Dropocalypse is free and open source under the MIT license. Source code, guide a
 Note: Dropocalypse shows rapidly changing, flashing visuals. Viewer discretion is advised for people with photosensitive epilepsy.
 
 ## What's new in this version
+<!-- Not used by the release workflow any more: Store releases fill What's new from the last 3 versions in docs/whats-new.md. Kept for hand-made submissions. -->
 New in 1.8.1 to 1.8.3: faster, smoother visuals and more reliable audio and recording. New in 1.8.0: Corner logos. Put a still venue or sponsor logo in any corner, each with its own size, and remove its background in one click. New in 1.7.0: A size for every logo. Each logo and text item has its own Size slider, so the headliner can be big and the sponsors small. New in 1.6.9: Bigger logos. The logo Size slider now goes about 3 times further. Also recent: transparent logo backgrounds in one click, and the phone remote: scan a QR code and control Dropocalypse from your phone's web browser.
 
 ## Product features (up to 20, short)

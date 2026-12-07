@@ -106,17 +106,34 @@ jobs:
           msstore publish $msix.FullName -id $productId --noCommit --output-stream stdout
           if ($LASTEXITCODE -ne 0) { throw "msstore publish failed. If Partner Center has a draft submission that was created in the browser, delete that draft and run this again. If the previous version is still in certification, wait until it is published. See docs/microsoft-store/submission.md." }
 
-          # The text under "## What's new in this version" in docs/microsoft-store/listing.md.
-          $notes = ""
-          $inSection = $false
-          foreach ($line in Get-Content docs/microsoft-store/listing.md) {
-            if ($line -match '^## ') { $inSection = $line -match "What's new in this version"; continue }
-            if ($inSection -and $line.Trim()) { $notes = ($notes + " " + $line.Trim()).Trim() }
+          # What's new: the notes of the last 3 versions from docs/whats-new.md (the same notes the
+          # app shows), newest first, each starting with "Version x.y.z:". Store limit: 1500 characters.
+          $sections = @(); $cur = $null
+          foreach ($line in Get-Content docs/whats-new.md) {
+            if ($line -match '^## (\d+\.\d+\.\d+)\s*$') { if ($cur) { $sections += $cur }; $cur = @{ v = $Matches[1]; items = @() }; continue }
+            if ($cur -and $line -match '^- (.+)$') { $cur.items += ($Matches[1] -replace '\*\*', '').Trim() }
           }
-          if (-not $notes.Contains($env:STORE_VERSION)) {
-            Write-Host "::warning::docs/microsoft-store/listing.md has no notes for $($env:STORE_VERSION); What's new keeps the older notes under the version line."
+          if ($cur) { $sections += $cur }
+          $sections = @($sections | Select-Object -First 3)
+          if (-not ($sections | Where-Object { $_.v -eq $env:STORE_VERSION })) {
+            Write-Host "::warning::docs/whats-new.md has no notes for $($env:STORE_VERSION)."
           }
-          # Every release puts its version number at the top of the description and of What's new,
+          function Build-Notes($mode) {
+            ($sections | ForEach-Object {
+              $sec = $_
+              $parts = $sec.items | ForEach-Object {
+                if ($mode -eq 'full') { $_ }
+                elseif ($mode -eq 'first') { ($_ -split '(?<=[.!?])\s+')[0..1] -join ' ' }
+                else { ($_ -split '(?<=[.!?])\s+')[0] }
+              }
+              "Version $($sec.v): " + (($parts -join ' ') -replace '\s+', ' ').Trim()
+            }) -join "`n`n"
+          }
+          $notes = Build-Notes 'full'
+          if ($notes.Length -gt 1500) { $notes = Build-Notes 'first' }
+          if ($notes.Length -gt 1500) { $notes = Build-Notes 'headline' }
+          if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1497) + '...' }
+          # Every release puts its version number at the top of the description (What's new starts with it too),
           # so anyone can see on the public Store page which version is live.
           $versionLine = "Version $($env:STORE_VERSION)"
           try {
@@ -132,9 +149,7 @@ jobs:
               # Description: replace any earlier "Version x.y.z" first line, then add the current one.
               $desc = "$($b.description)" -replace '^\s*Version \d+\.\d+\.\d+[^\r\n]*(\r?\n)+', ''
               $b | Add-Member -NotePropertyName description -NotePropertyValue "$versionLine`n`n$desc" -Force
-              # What's new: "Version x.y.z." then the notes from listing.md.
-              $rn = if ($notes) { "$versionLine. $notes" } else { "$versionLine." }
-              if ($rn.Length -gt 1500) { $rn = $rn.Substring(0, 1497) + "..." }
+              $rn = if ($notes) { $notes } else { "$versionLine." }
               $b | Add-Member -NotePropertyName releaseNotes -NotePropertyValue $rn -Force
               Write-Host "Description and What's new set to $versionLine for $($l.Name)"
             }
