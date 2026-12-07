@@ -24,9 +24,18 @@ typedef struct {
 /* 1 when `data` starts like a GIF file. */
 int logo_is_gif(const uint8_t* data, size_t size);
 
-/* Decodes the whole animation. Stops after `max_frames` frames, or earlier when the frames would
- * need more than `max_bytes` of memory. Returns 1 on success (at least one frame); free the result
- * with logo_gif_free(). */
+/* Decodes the whole animation. Returns 1 on success (at least one frame); free the result with
+ * logo_gif_free(). Returns LOGO_GIF_TOO_LARGE when the GIF has more than `max_frames` frames, or
+ * its frames (at the scaled size) would need more than `max_bytes`: nothing is kept then, except
+ * that width/height hold the scaled size and frame_count how many frames would fit. Returns 0 for
+ * anything that isn't a readable GIF. */
+#define LOGO_GIF_TOO_LARGE (-1)
+
+/* The limits the apps use, and the largest GIF file they accept (plain numbers so Swift sees
+ * them too): 400 frames, 384 MB of frames, a 32 MB file. */
+#define LOGO_GIF_MAX_FRAMES 400
+#define LOGO_GIF_MAX_BYTES 402653184
+#define LOGO_GIF_MAX_FILE 33554432
 int logo_gif_decode(const uint8_t* data, size_t size, int max_side, int max_frames, size_t max_bytes,
                     logo_gif* out);
 void logo_gif_free(logo_gif* gif);

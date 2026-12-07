@@ -38,19 +38,30 @@ static LogoImage trimAndPad(const std::vector<uint8_t>& px, int w, int h) {
     return out;
 }
 
-/// Animated GIFs (two or more frames) go through the shared decoder (logo_anim.h).
-static bool loadAnimatedGif(const std::wstring& path, LogoImage& out, int gifClear) {
+/// Animated GIFs (two or more frames) go through the shared decoder (logo_anim.h). Returns 1 when
+/// loaded, 0 when it's not an animated GIF, LOGO_GIF_TOO_LARGE (error set) when it's too large.
+static int loadAnimatedGif(const std::wstring& path, LogoImage& out, int gifClear, std::wstring& error) {
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
+    if (f == INVALID_HANDLE_VALUE) return 0;
     LARGE_INTEGER size{};
     std::vector<uint8_t> data;
-    if (GetFileSizeEx(f, &size) && size.QuadPart > 6 && size.QuadPart < (256ll << 20)) {
+    uint8_t head[6] = {};
+    DWORD got = 0;
+    if (GetFileSizeEx(f, &size) && size.QuadPart > 6 && ReadFile(f, head, 6, &got, nullptr) && got == 6 &&
+        logo_is_gif(head, 6)) {
+        if ((unsigned long long)size.QuadPart > LOGO_GIF_MAX_FILE) {
+            CloseHandle(f);
+            const std::string msg = gifTooLargeMessage((size_t)size.QuadPart, 0, 0, 0);
+            error.assign(msg.begin(), msg.end());
+            return LOGO_GIF_TOO_LARGE;
+        }
         data.resize((size_t)size.QuadPart);
-        DWORD got = 0;
-        if (!ReadFile(f, data.data(), (DWORD)data.size(), &got, nullptr) || got != data.size()) data.clear();
+        std::memcpy(data.data(), head, 6);
+        got = 0;
+        if (!ReadFile(f, data.data() + 6, (DWORD)(data.size() - 6), &got, nullptr) || got != data.size() - 6) data.clear();
     }
     CloseHandle(f);
-    if (!logo_is_gif(data.data(), data.size())) return false;
+    if (!logo_is_gif(data.data(), data.size())) return 0;
     if (gifClear < 0) {
         const int n = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), (int)path.size(), nullptr, 0, nullptr, nullptr);
         std::string utf8((size_t)std::max(0, n), '\0');
@@ -58,14 +69,22 @@ static bool loadAnimatedGif(const std::wstring& path, LogoImage& out, int gifCle
         gifClear = gifClearModeFromPath(utf8);
     }
     LogoImage img;
-    if (!decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize, gifClear, img.width, img.height, img.rgba, img.anim))
-        return false;
+    std::string msg;
+    const int rc = decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize, gifClear, img.width, img.height, img.rgba,
+                                      img.anim, msg);
+    if (rc == LOGO_GIF_TOO_LARGE) {
+        error.assign(msg.begin(), msg.end());   // the message is plain ASCII
+        return rc;
+    }
+    if (rc != 1) return 0;
     out = std::move(img);
-    return true;
+    return 1;
 }
 
 bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error, int gifClear) {
-    if (loadAnimatedGif(path, out, gifClear)) return true;
+    const int anim = loadAnimatedGif(path, out, gifClear, error);
+    if (anim == 1) return true;
+    if (anim == LOGO_GIF_TOO_LARGE) return false;
     ComPtr<IWICImagingFactory> factory;
     HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
     ComPtr<IWICBitmapDecoder> decoder;

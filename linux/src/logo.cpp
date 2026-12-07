@@ -54,8 +54,15 @@ bool loadLogoImage(const std::wstring& path, LogoImage& out, std::wstring& error
         const std::string p8 = narrow(path);
         if (readFile(p8.c_str(), data) && logo_is_gif(data.data(), data.size())) {
             LogoImage img;
-            if (decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize, gifClear < 0 ? gifClearModeFromPath(p8) : gifClear,
-                                   img.width, img.height, img.rgba, img.anim)) {
+            std::string msg;
+            const int rc = decodeAnimatedLogo(data.data(), data.size(), kMaxLogoSize,
+                                              gifClear < 0 ? gifClearModeFromPath(p8) : gifClear, img.width, img.height,
+                                              img.rgba, img.anim, msg);
+            if (rc == LOGO_GIF_TOO_LARGE) {
+                error.assign(msg.begin(), msg.end());   // the message is plain ASCII
+                return false;
+            }
+            if (rc == 1) {
                 out = std::move(img);
                 return true;
             }

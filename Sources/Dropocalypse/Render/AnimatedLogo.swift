@@ -9,18 +9,36 @@ final class AnimatedLogo {
     let frames: [[UInt8]]
     let delaysMs: [Int32]
 
+    enum LoadError: Error {
+        /// Not a GIF with two or more frames: load it as a still picture instead.
+        case notAnimated
+        /// Too large to use; the message says why (shown to the user, and nothing is added).
+        case tooLarge(String)
+    }
+
     /// clearMode: 0 as is, 1 transparent background, 2 also enclosed areas (like inside letters).
-    init?(data: Data, clearMode: Int = 0) {
-        var g = logo_gif()
-        let ok: Int32 = data.withUnsafeBytes { buf -> Int32 in
-            guard let base = buf.bindMemory(to: UInt8.self).baseAddress, logo_is_gif(base, buf.count) != 0 else { return 0 }
-            // At most 400 frames and 384 MB of frames, the long side at most LogoTexture.maxSize.
-            return logo_gif_decode(base, buf.count, Int32(LogoTexture.maxSize), 400, 384 << 20, &g)
+    init(data: Data, clearMode: Int = 0) throws {
+        guard Self.isGIF(data) else { throw LoadError.notAnimated }
+        if data.count > Int(LOGO_GIF_MAX_FILE) {
+            throw LoadError.tooLarge("That GIF is too large (\((data.count + (1 << 20) - 1) >> 20) MB). "
+                                     + "Animated GIFs can be up to \(Int(LOGO_GIF_MAX_FILE) >> 20) MB.")
         }
-        guard ok != 0 else { return nil }
+        var g = logo_gif()
+        let rc: Int32 = data.withUnsafeBytes { buf -> Int32 in
+            guard let base = buf.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            // The long side at most LogoTexture.maxSize, like still logos.
+            return logo_gif_decode(base, buf.count, Int32(LogoTexture.maxSize), LOGO_GIF_MAX_FRAMES,
+                                   Int(LOGO_GIF_MAX_BYTES), &g)
+        }
+        if rc == LOGO_GIF_TOO_LARGE {
+            throw LoadError.tooLarge("That GIF is too large to use as a logo: at its size (\(g.width) x \(g.height)) an "
+                                     + "animated logo can have up to \(g.frame_count) frames, and this one has more. "
+                                     + "Try a shorter GIF, or a smaller one.")
+        }
+        guard rc == 1 else { throw LoadError.notAnimated }
         defer { logo_gif_free(&g) }
         guard g.frame_count >= 2, logo_gif_prepare(&g, Int32(clearMode), 0.06) != 0,
-              let rgba = g.rgba, let delays = g.delays_ms else { return nil }
+              let rgba = g.rgba, let delays = g.delays_ms else { throw LoadError.notAnimated }
         let w = Int(g.width), h = Int(g.height), n = Int(g.frame_count)
         let frameBytes = w * h * 4
         var frames: [[UInt8]] = []
@@ -37,7 +55,7 @@ final class AnimatedLogo {
     /// Loads a saved file; ".clear1.gif" / ".clear2.gif" files get their background cleared again.
     convenience init?(url: URL, clearMode: Int? = nil) {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        self.init(data: data, clearMode: clearMode ?? Self.clearMode(forFile: url.lastPathComponent))
+        try? self.init(data: data, clearMode: clearMode ?? Self.clearMode(forFile: url.lastPathComponent))
     }
 
     /// True when `data` is a GIF (the caller then tries it as an animation first).

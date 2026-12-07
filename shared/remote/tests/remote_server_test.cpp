@@ -165,6 +165,11 @@ static void testAnimatedGif() {
     CHECK(logo_gif_decode(gif, sizeof gif, 4, 100, (size_t)1 << 20, &g) == 1);
     CHECK(g.width == 4 && g.height == 3);
     logo_gif_free(&g);
+    // Too many frames (or too much memory) is refused as a whole, with how many would fit.
+    CHECK(logo_gif_decode(gif, sizeof gif, 4096, 1, (size_t)1 << 20, &g) == LOGO_GIF_TOO_LARGE);
+    CHECK(g.frame_count == 1 && g.width == 8 && g.rgba == nullptr);
+    CHECK(logo_gif_decode(gif, sizeof gif, 4096, 100, 8 * 6 * 4, &g) == LOGO_GIF_TOO_LARGE);
+    CHECK(g.frame_count == 1);
     const uint8_t junk[] = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0, 0x2c};
     CHECK(logo_gif_decode(junk, sizeof junk, 4096, 100, (size_t)1 << 20, &g) == 0);
 }

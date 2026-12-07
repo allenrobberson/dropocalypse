@@ -38,17 +38,36 @@ inline int gifClearModeFromPath(const std::string& path) {
     return 0;
 }
 
-/// Decodes an animated GIF. Returns false when the data isn't a GIF with at least two frames
-/// (then the caller loads it as a still picture). `frame0` gets the first frame, premultiplied.
+/// What to tell people when a GIF is too large to use (sizes from logo_gif.h).
+inline std::string gifTooLargeMessage(size_t fileBytes, int allowedFrames, int w, int h) {
+    if (fileBytes > (size_t)LOGO_GIF_MAX_FILE)
+        return "That GIF is too large (" + std::to_string((fileBytes + (1 << 20) - 1) >> 20) +
+               " MB). Animated GIFs can be up to " + std::to_string(LOGO_GIF_MAX_FILE >> 20) + " MB.";
+    return "That GIF is too large to use as a logo: at its size (" + std::to_string(w) + " x " + std::to_string(h) +
+           ") an animated logo can have up to " + std::to_string(allowedFrames) +
+           " frames, and this one has more. Try a shorter GIF, or a smaller one.";
+}
+
+/// Decodes an animated GIF. Returns 1 with the frames, 0 when the data isn't a GIF with at least
+/// two frames (then the caller loads it as a still picture), or LOGO_GIF_TOO_LARGE with `error`
+/// set (then nothing is added). `frame0` gets the first frame, premultiplied.
 /// clearMode: 0 as is, 1 transparent background, 2 also enclosed areas.
-inline bool decodeAnimatedLogo(const uint8_t* data, size_t size, int maxSide, int clearMode, int& outW, int& outH,
-                               std::vector<uint8_t>& frame0, std::shared_ptr<const LogoAnim>& anim) {
-    if (!logo_is_gif(data, size)) return false;
+inline int decodeAnimatedLogo(const uint8_t* data, size_t size, int maxSide, int clearMode, int& outW, int& outH,
+                              std::vector<uint8_t>& frame0, std::shared_ptr<const LogoAnim>& anim, std::string& error) {
+    if (!logo_is_gif(data, size)) return 0;
+    if (size > (size_t)LOGO_GIF_MAX_FILE) {
+        error = gifTooLargeMessage(size, 0, 0, 0);
+        return LOGO_GIF_TOO_LARGE;
+    }
     logo_gif g;
-    // At most 400 frames and 384 MB of frames (a 1024x1024 GIF still gets ~90 frames).
-    if (!logo_gif_decode(data, size, maxSide, 400, (size_t)384 << 20, &g)) return false;
-    if (g.frame_count < 2) { logo_gif_free(&g); return false; }
-    if (!logo_gif_prepare(&g, clearMode, 0.06f)) { logo_gif_free(&g); return false; }   // 6%: room for the glow
+    const int rc = logo_gif_decode(data, size, maxSide, LOGO_GIF_MAX_FRAMES, (size_t)LOGO_GIF_MAX_BYTES, &g);
+    if (rc == LOGO_GIF_TOO_LARGE) {
+        error = gifTooLargeMessage(size, g.frame_count, g.width, g.height);
+        return LOGO_GIF_TOO_LARGE;
+    }
+    if (rc != 1) return 0;
+    if (g.frame_count < 2) { logo_gif_free(&g); return 0; }
+    if (!logo_gif_prepare(&g, clearMode, 0.06f)) { logo_gif_free(&g); return 0; }   // 6%: room for the glow
     const int ow = g.width, oh = g.height, n = g.frame_count;
     const size_t fb = (size_t)ow * oh * 4;
     auto a = std::make_shared<LogoAnim>();
@@ -62,7 +81,7 @@ inline bool decodeAnimatedLogo(const uint8_t* data, size_t size, int maxSide, in
     outH = oh;
     frame0 = a->frames[0];
     anim = a;
-    return true;
+    return 1;
 }
 
 /// The new name for a kept "transparent background" animated logo (see gifClearModeFromPath).

@@ -138,7 +138,7 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
 <main id="app"></main>
 <div id="sheet"><div class="box"></div></div>
 <div id="toast"></div>
-<input id="picker" type="file" accept="image/*,.heic,.heif" hidden>
+<input id="picker" type="file" accept="image/png,image/jpeg,image/heic,image/heif,image/webp,image/bmp,.png,.jpg,.jpeg,.heic,.heif,.webp,.bmp" hidden>
 <script>
 "use strict";
 (() => {
@@ -593,7 +593,13 @@ select.field { width: 100%; appearance: none; -webkit-appearance: none; font: in
   }
   picker.addEventListener("change", () => {
     const f = picker.files && picker.files[0];
-    if (f) prepareImage(f, pickSlot);
+    if (!f) return;
+    // Animated GIFs are added on the computer, where they keep animating.
+    if (f.type === "image/gif" || /\.gif$/i.test(f.name || "")) {
+      toast("GIFs can't be added from the phone. Add animated GIFs on the computer.");
+      return;
+    }
+    prepareImage(f, pickSlot);
   });
 
   const sheet = document.getElementById("sheet");

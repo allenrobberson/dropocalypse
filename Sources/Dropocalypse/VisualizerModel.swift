@@ -673,9 +673,14 @@ final class VisualizerModel: NSObject, ObservableObject {
     }
 
     func loadLogo(from url: URL) {
-        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data) {
-            setAnimatedLogo(data: data, anim: anim, name: url.lastPathComponent)
-            return
+        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data) {
+            do {
+                setAnimatedLogo(data: data, anim: try AnimatedLogo(data: data), name: url.lastPathComponent)
+                return
+            } catch AnimatedLogo.LoadError.tooLarge(let message) {
+                errorMessage = message
+                return
+            } catch {}   // a GIF with one frame: a still picture
         }
         guard let image = NSImage(contentsOf: url) else {
             errorMessage = "Couldn't open \(url.lastPathComponent) as an image."
@@ -876,27 +881,33 @@ final class VisualizerModel: NSObject, ObservableObject {
 
     func setCornerLogo(_ c: Int, from url: URL) {
         guard corners.indices.contains(c) else { return }
-        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data),
-           let first = anim.firstImage {
-            let file = "corner-\(c)-\(UUID().uuidString).gif"
-            guard (try? data.write(to: Self.supportDirectory.appendingPathComponent(file))) != nil else {
-                errorMessage = "Couldn't save a copy of that GIF."
+        if let data = try? Data(contentsOf: url), AnimatedLogo.isGIF(data) {
+            let anim: AnimatedLogo?
+            do { anim = try AnimatedLogo(data: data) } catch AnimatedLogo.LoadError.tooLarge(let message) {
+                errorMessage = message
+                return
+            } catch { anim = nil }   // a GIF with one frame: a still picture
+            if let anim, let first = anim.firstImage {
+                let file = "corner-\(c)-\(UUID().uuidString).gif"
+                guard (try? data.write(to: Self.supportDirectory.appendingPathComponent(file))) != nil else {
+                    errorMessage = "Couldn't save a copy of that GIF."
+                    return
+                }
+                deleteCornerFile(corners[c].file)
+                corners[c] = CornerLogo(on: true, file: file, name: url.lastPathComponent, size: corners[c].size)
+                cornerImages[c] = first
+                cornerAnims[c] = anim
+                cornerAnimChecked[c] = file
+                cornerAnimPreview[c] = nil
+                cornerKeyOverride[c] = nil
+                errorMessage = nil
+                saveCorners()
+                pushCorners()
+                if let (rgba, w, h) = Self.rgbaPixels(of: first), logo_has_transparency(rgba, Int32(w), Int32(h)) == 0 {
+                    backgroundPrompt = BackgroundPrompt(itemID: UUID(), corner: c, original: first, rgba: rgba, width: w, height: h)
+                }
                 return
             }
-            deleteCornerFile(corners[c].file)
-            corners[c] = CornerLogo(on: true, file: file, name: url.lastPathComponent, size: corners[c].size)
-            cornerImages[c] = first
-            cornerAnims[c] = anim
-            cornerAnimChecked[c] = file
-            cornerAnimPreview[c] = nil
-            cornerKeyOverride[c] = nil
-            errorMessage = nil
-            saveCorners()
-            pushCorners()
-            if let (rgba, w, h) = Self.rgbaPixels(of: first), logo_has_transparency(rgba, Int32(w), Int32(h)) == 0 {
-                backgroundPrompt = BackgroundPrompt(itemID: UUID(), corner: c, original: first, rgba: rgba, width: w, height: h)
-            }
-            return
         }
         guard let image = NSImage(contentsOf: url) else {
             errorMessage = "Couldn't open \(url.lastPathComponent) as an image."
@@ -1241,9 +1252,15 @@ final class VisualizerModel: NSObject, ObservableObject {
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
                 guard let data else { return }
-                if AnimatedLogo.isGIF(data), let anim = AnimatedLogo(data: data) {
-                    DispatchQueue.main.async { self?.setAnimatedLogo(data: data, anim: anim, name: "Dropped GIF") }
-                    return
+                if AnimatedLogo.isGIF(data) {
+                    do {
+                        let anim = try AnimatedLogo(data: data)
+                        DispatchQueue.main.async { self?.setAnimatedLogo(data: data, anim: anim, name: "Dropped GIF") }
+                        return
+                    } catch AnimatedLogo.LoadError.tooLarge(let message) {
+                        DispatchQueue.main.async { self?.errorMessage = message }
+                        return
+                    } catch {}
                 }
                 guard let image = Self.decodeBoundedImage(data) else { return }
                 DispatchQueue.main.async { self?.setLogo(image, name: "Dropped image") }

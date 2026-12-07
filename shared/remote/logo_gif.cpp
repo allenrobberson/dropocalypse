@@ -156,7 +156,15 @@ int logo_gif_decode(const uint8_t* data, size_t size, int maxSide, int maxFrames
     std::vector<uint8_t> indexes;
     int gceDisposal = 0, gceDelay = 0, gceTransparent = -1;
 
-    while (r.ok() && r.pos < r.n && (int)delays.size() < maxFrames) {
+    const size_t fitByBytes = frameBytes ? maxBytes / frameBytes : 0;
+    const int allowed = (int)std::min<size_t>((size_t)maxFrames, fitByBytes);
+    auto tooLarge = [&]() {
+        out->width = ow;
+        out->height = oh;
+        out->frame_count = allowed;
+        return LOGO_GIF_TOO_LARGE;
+    };
+    while (r.ok() && r.pos < r.n) {
         const int block = r.u8();
         if (block == 0x3B) break;   // trailer
         if (block == 0x21) {
@@ -177,6 +185,7 @@ int logo_gif_decode(const uint8_t* data, size_t size, int maxSide, int maxFrames
             continue;
         }
         if (block != 0x2C) break;   // unknown: stop with what we have
+        if ((int)delays.size() >= allowed) return tooLarge();
 
         const int fx = r.u16(), fy = r.u16(), fw = r.u16(), fh = r.u16();
         const int iflags = r.u8();
@@ -218,7 +227,6 @@ int logo_gif_decode(const uint8_t* data, size_t size, int maxSide, int maxFrames
             }
         }
 
-        if (frames.size() + frameBytes > maxBytes && !delays.empty()) break;
         const size_t at = frames.size();
         frames.resize(at + frameBytes);
         if (ow == W && oh == H) std::memcpy(&frames[at], canvas.data(), frameBytes);
