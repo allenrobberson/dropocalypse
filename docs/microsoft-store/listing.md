@@ -31,13 +31,17 @@ FEATURES
 • 9 classic MilkDrop presets built in, and you can add your own folder of .milk presets
 • Your logo reacts to the music: pulse, squash, bounce, slide, wobble, glow and trails, each adjustable
 • Logo layers: split your logo into its separate shapes and make them wave, explode, ride the bass, mids and treble, or scatter
-• Up to 4 logos at once, plus text such as a DJ name, an event or a hashtag
+• Up to 4 logos at once, plus text such as a DJ name, an event or a hashtag, each with its own size
+• Animated GIF logos: your DJ moniker plays on its own loop, with one-click transparent backgrounds
+• Corner logos: still venue or sponsor logos in any corner, each with its own picture and size
+• One-click transparent backgrounds for logos with a solid background
 • Listens to whatever your PC is playing (no microphone needed), one output device, a microphone or a line-in
 • Phone remote: scan a QR code and control the show from your phone's web browser, no app needed. Add a logo straight from your phone's photos or camera, with one-tap background removal
 • Two screens: detach the controls onto your laptop and send the visuals full screen to a TV or projector
 • Record the visuals and the music to an MP4 video (720p, 1080p or 4K, landscape or 9:16 portrait)
 • Auto-cycle through the styles you pick, from 5 seconds to 6 minutes each
 • Low-latency audio analysis so the visuals land on the beat
+• Keeps the screen on while full screen, so the show never dims
 
 PRIVATE BY DESIGN
 Audio is analyzed live on your PC and never sent anywhere; it's only saved when you press Record, and only to your own computer. No accounts, no ads, no tracking.

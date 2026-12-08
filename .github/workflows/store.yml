@@ -133,6 +133,16 @@ jobs:
           if ($notes.Length -gt 1500) { $notes = Build-Notes 'first' }
           if ($notes.Length -gt 1500) { $notes = Build-Notes 'headline' }
           if ($notes.Length -gt 1500) { $notes = $notes.Substring(0, 1497) + '...' }
+          # The description under "## Description" in docs/microsoft-store/listing.md (Store limit: 10,000 characters).
+          $listingDescription = ''
+          $inDesc = $false
+          $descLines = @()
+          foreach ($line in Get-Content docs/microsoft-store/listing.md) {
+            if ($line -match '^## ') { $inDesc = ($line -match '^## Description\s*$'); continue }
+            if ($inDesc) { $descLines += $line }
+          }
+          $listingDescription = (($descLines -join "`n") -replace '<!--[\s\S]*?-->', '').Trim()
+          if ($listingDescription.Length -gt 9900) { $listingDescription = $listingDescription.Substring(0, 9900) }
           # Every release puts its version number at the top of the description (What's new starts with it too),
           # so anyone can see on the public Store page which version is live.
           $versionLine = "Version $($env:STORE_VERSION)"
@@ -146,8 +156,11 @@ jobs:
             foreach ($l in $langs) {
               $b = $l.Value.baseListing
               if ($null -eq $b) { continue }
-              # Description: replace any earlier "Version x.y.z" first line, then add the current one.
-              $desc = "$($b.description)" -replace '^\s*Version \d+\.\d+\.\d+[^\r\n]*(\r?\n)+', ''
+              # Description: the current text from docs/microsoft-store/listing.md when there is one,
+              # else the live text without its old version line.
+              $desc = if ($listingDescription) { $listingDescription } else {
+                "$($b.description)" -replace '^\s*Version \d+\.\d+\.\d+[^\r\n]*(\r?\n)+', ''
+              }
               $b | Add-Member -NotePropertyName description -NotePropertyValue "$versionLine`n`n$desc" -Force
               $rn = if ($notes) { $notes } else { "$versionLine." }
               $b | Add-Member -NotePropertyName releaseNotes -NotePropertyValue $rn -Force
