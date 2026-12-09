@@ -2,6 +2,13 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.9.2
+- 🧱 **Shared C++ core.** The audio analysis (band filters, envelopes, auto-gain, beat detection) moved from identical copies in `windows/src/audio.cpp` and `linux/src/audio.cpp` into `shared/core/audio_analysis.{h,cpp}`; the platform files keep only WASAPI / PulseAudio capture. The platform-free headers Linux borrowed from `windows/src` (`core_logic.h`, `scenes.h`, `logo_layers.h`, `logo_anim.h`, `remote_json.h`) moved to `shared/core`. Verified bit-identical output on the same input at 44.1 and 48 kHz.
+- 🎚 **Named audio tuning constants.** Every tuning number lives in `shared/core/audio_tuning.h` (Windows/Linux) and `Sources/DropocalypseCore/AudioTuning.swift` (Mac), including Sensitivity and Beat threshold defaults and ranges. `scripts/check-tuning.py` fails CI if the two differ.
+- ⌨️ **Shortcut tables.** Keyboard shortcuts come from one table per platform (`shared/core/key_bindings.h`, `KeyBindings.swift`); the Windows/Linux Keys help reads the same file. Same keys as before.
+- 🪵 **Logging.** Windows and Linux write `dropocalypse.log` beside `settings.ini` (last run only, max 1 MB), plus stderr and OutputDebugString; `DROPOCALYPSE_LOG=debug` adds debug lines. The Mac logs through `os.Logger` (Console.app, subsystem `io.github.allenrobberson.dropocalypse`). Logged: start-up, audio source and status changes, graphics/MilkDrop failures, update checks, recording. Nothing per frame.
+- ✅ **More tests.** `shared/core/tests` (beat detection on a synthetic kick, refractory limit, band separation, sample ring, shortcuts, logger) runs on Windows and Linux; Swift tests cover the shortcut table and tuning ranges.
+
 ## 1.9.1
 - 📜 **License: PolyForm Noncommercial 1.0.0 plus an Additional Permission** for use at paid gigs, venues and streams; no reselling or bundling in paid or ad-supported products without written permission. 1.9.0 and earlier stay MIT. See [LICENSE](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE).
 - 📦 **License files in every download.** `LICENSE.txt` and the new `THIRD-PARTY-NOTICES.txt` (projectM LGPL-2.1 text and exact source commit, Dear ImGui, QR Code generator, GLFW, stb) ship in the Mac app bundle and .dmg, the Windows zip and Store package, the Linux tar.gz and the AppImage (`usr/share/doc/dropocalypse`).

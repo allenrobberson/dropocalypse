@@ -119,6 +119,10 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.9.2: behind-the-scenes cleanup
+- 🧱 Same app, tidier code: Windows and Linux share one copy of the beat detection, and every audio tuning number has a name.
+- 🪵 A short log of what the app did, to help track down problems.
+
 ### 1.9.1: new license, same free app
 - 📜 Still free to use, change and share, including at paid gigs, venues and streams. Selling it or building it into a paid product now needs permission ([LICENSE](LICENSE)). 1.9.0 and earlier stay MIT.
 - ℹ️ License and third-party notices are now in the app and in every download.

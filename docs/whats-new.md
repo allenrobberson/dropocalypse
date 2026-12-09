@@ -11,6 +11,10 @@ Write for people who aren't technical: short, friendly bullets, no file names or
   CI fails if you forget, and the release fails if the version being released has no section here.
 -->
 
+## 1.9.2
+- **Behind-the-scenes cleanup.** Dropocalypse looks, sounds and works exactly as before. Under the hood, the Windows and Linux versions now share one copy of the code that listens for the beat, which makes future updates faster and safer on every computer.
+- **Easier to troubleshoot.** Dropocalypse now keeps a short log of what it did, such as which audio it is listening to or why a recording couldn't start. If something goes wrong, the log helps track it down.
+
 ## 1.9.1
 - **New license, same free app.** Dropocalypse is still free to use, change and share, including at paid gigs, venues and streams. What's new is that selling it, or building it into a paid or ad-supported product, now needs permission. Versions up to 1.9.0 stay under the old MIT license.
 - **License and credits in the app.** On Mac, open the Dropocalypse menu and choose License and Third-Party Notices. On Windows and Linux they're at the bottom of the Updates menu.
