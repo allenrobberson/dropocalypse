@@ -776,8 +776,8 @@ struct TopToolbar: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Well {
-                slider("Sensitivity", $settings.sensitivity, 0.2...4)
-                slider("Beat threshold", $settings.beatThreshold, 1.1...2.2) { String(format: "%.2f×", $0) }
+                slider("Sensitivity", $settings.sensitivity, AudioTuning.sensitivityRange)
+                slider("Beat threshold", $settings.beatThreshold, AudioTuning.beatThresholdRange) { String(format: "%.2f×", $0) }
             }
             Text(capture.statusText)
                 .font(.caption).foregroundStyle(.secondary)

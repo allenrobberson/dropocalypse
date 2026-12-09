@@ -20,6 +20,8 @@ FetchContent_MakeAvailable(imgui)
 add_executable(Dropocalypse WIN32
     src/main.cpp
     src/audio.cpp
+    ../shared/core/audio_analysis.cpp
+    ../shared/core/log.cpp
     src/renderer.cpp
     src/logo.cpp
     src/recorder.cpp
@@ -28,13 +30,17 @@ add_executable(Dropocalypse WIN32
     ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp
     ../shared/remote/rt_ring.cpp
     ../shared/remote/qrcodegen.c
-    src/remote_json.h
+    ../shared/core/remote_json.h
+    ../shared/core/audio_analysis.h
+    ../shared/core/audio_tuning.h
+    ../shared/core/key_bindings.h
+    ../shared/core/log.h
     src/recorder.h
     src/milkdrop.h
     src/milkdrop_host.h
     src/audio.h
     src/renderer.h
-    src/scenes.h
+    ../shared/core/scenes.h
     src/shaders.h
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -46,7 +52,7 @@ add_executable(Dropocalypse WIN32
     dropocalypse.rc
 )
 
-target_include_directories(Dropocalypse PRIVATE src ../shared/remote ../shared/remote/include ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_include_directories(Dropocalypse PRIVATE src ../shared/core ../shared/remote ../shared/remote/include ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_compile_definitions(Dropocalypse PRIVATE UNICODE _UNICODE APP_VERSION_STR="${APP_VERSION}")
 option(DROPOCALYPSE_STORE "Build the Microsoft Store edition (no built-in updater)" OFF)
 if(DROPOCALYPSE_STORE)
@@ -59,7 +65,7 @@ target_link_libraries(Dropocalypse PRIVATE
 include(CTest)
 if(BUILD_TESTING)
     add_executable(dropocalypse_tests tests/core_logic_test.cpp)
-    target_include_directories(dropocalypse_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_include_directories(dropocalypse_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../shared/core)
     target_compile_features(dropocalypse_tests PRIVATE cxx_std_17)
     if(MSVC)
         target_compile_options(dropocalypse_tests PRIVATE /W3 /permissive- /utf-8)
@@ -67,6 +73,13 @@ if(BUILD_TESTING)
         target_compile_options(dropocalypse_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME core_logic COMMAND dropocalypse_tests)
+    add_executable(shared_core_tests ../shared/core/tests/shared_core_test.cpp
+        ../shared/core/audio_analysis.cpp ../shared/core/log.cpp)
+    target_include_directories(shared_core_tests PRIVATE ../shared/core)
+    if(MSVC)
+        target_compile_options(shared_core_tests PRIVATE /W3 /permissive- /utf-8)
+    endif()
+    add_test(NAME shared_core COMMAND shared_core_tests)
     add_executable(remote_server_tests ../shared/remote/tests/remote_server_test.cpp
         ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp ../shared/remote/qrcodegen.c)
     target_include_directories(remote_server_tests PRIVATE ../shared/remote ../shared/remote/include)

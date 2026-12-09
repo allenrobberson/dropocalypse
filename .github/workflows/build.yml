@@ -41,6 +41,7 @@ jobs:
           python3 scripts/make-milkdrop-bundle.py --check
           python3 scripts/make-remote-assets.py --check
           python3 scripts/check-remote-schema.py
+          python3 scripts/check-tuning.py
 
       - name: Build projectM (MilkDrop engine)
         run: scripts/build-projectm.sh build/projectm
@@ -293,8 +294,8 @@ jobs:
           # The MilkDrop engine sits beside the program (dropocalypse looks there first).
           cp -P build/projectm/lib/libprojectM-4.so* build-linux/
 
-      - name: Unit tests (shared update, auto-cycle and layout rules)
-        run: ./build-linux/dropocalypse_tests && ./build-linux/remote_server_tests
+      - name: Unit tests (shared update, auto-cycle and layout rules; audio analysis, keys, logging)
+        run: ./build-linux/dropocalypse_tests && ./build-linux/remote_server_tests && ./build-linux/shared_core_tests
 
       - name: Self-test under a virtual display
         run: |

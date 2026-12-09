@@ -113,6 +113,11 @@ final class UpdateChecker: ObservableObject, @unchecked Sendable {
             } else {
                 failure = error?.localizedDescription ?? "GitHub didn't answer. Try again later."
             }
+            if let found {
+                Log.update.info("latest release is \(found.version, privacy: .public)")
+            } else {
+                Log.update.warning("check failed: \(failure ?? "", privacy: .public)")
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.checking = false

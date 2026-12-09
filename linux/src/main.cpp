@@ -7,6 +7,8 @@
 
 #include "audio.h"
 #include "core_logic.h"
+#include "key_bindings.h"
+#include "log.h"
 #include "whats_new_notes.h"
 #include "recorder.h"
 #include "renderer.h"
@@ -139,8 +141,8 @@ struct AppSettings {
     CornerLogoInfo corners[kCornerCount];   // venue / sponsor logos in the corners
     bool cornersEnabled = false;            // the "Corner logos" checkbox: shows them and their settings
     std::string audioSource = "loop:"; // default: what the PC is playing
-    float sensitivity = 1.0f;
-    float beatThreshold = 1.35f;
+    float sensitivity = audio_tuning::kDefaultSensitivity;
+    float beatThreshold = audio_tuning::kDefaultBeatThreshold;
     std::vector<OverlayItemInfo> items; // logos and text, left to right (top to bottom in portrait)
     bool checkForUpdates = true;      // ask GitHub for a newer version once a day
     long long lastUpdateCheck = 0;    // unix time of the last successful check
@@ -257,8 +259,8 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
     num("layerScatter", r.layers.scatter, 0, 100);
     num("beatFlash", r.beatFlash, 0, 1);
     num("brightness", r.brightness, 0.4f, 1.6f);
-    num("sensitivity", s.sensitivity, 0.2f, 4);
-    num("beatThreshold", s.beatThreshold, 1.1f, 2.2f);
+    num("sensitivity", s.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax);
+    num("beatThreshold", s.beatThreshold, audio_tuning::kBeatThresholdSliderMin, audio_tuning::kBeatThresholdSliderMax);
     if (kv.count("audioSource")) s.audioSource = kv["audioSource"];
     flag("checkForUpdates", s.checkForUpdates);
     if (kv.count("lastUpdateCheck")) s.lastUpdateCheck = std::atoll(kv["lastUpdateCheck"].c_str());
@@ -515,6 +517,8 @@ static void pollUpdateCheck() {
     if (!gUpdate.resultReady) return;
     gUpdate.resultReady = false;
     AppSettings& s = g.settings;
+    if (gUpdate.ok) logInfo("update check: latest release is %s (this is %s)", gUpdate.version.c_str(), APP_VERSION_STR);
+    else logWarning("update check failed: %s", gUpdate.error.c_str());
     if (gUpdate.ok) {
         s.lastUpdateCheck = (long long)std::time(nullptr);
         s.latestVersion = gUpdate.version;
@@ -655,6 +659,7 @@ static std::vector<std::string> assetUrls(const std::string& json) {
 }
 
 static void failInstall(const std::string& why) {
+    logWarning("update install failed: %s", why.c_str());
     std::lock_guard<std::mutex> lock(gInstall.m);
     gInstall.error = why;
     gInstall.phase = InstallPhase::Failed;
@@ -1283,9 +1288,11 @@ static void startRecording() {
     std::wstring path = widen(dir + "/" + name);
     std::wstring err;
     if (!g.recorder.start(path, g.settings.recordQuality, g.settings.r.portrait, err)) {
+        logError("recording: couldn't start: %s", narrow(err).c_str());
         showRecordNotice(L"Couldn't start recording: " + err);
         return;
     }
+    logInfo("recording: started %s", narrow(path).c_str());
     g.audio.setRecordSink([](const float* stereo, uint32_t frames, uint32_t rate) {
         g.recorder.pushAudio(stereo, frames, rate);
     });
@@ -1296,6 +1303,8 @@ static void stopRecording() {
     g.audio.setRecordSink(nullptr);
     showRecordNotice(L"Finishing the video...");
     g.recorder.stop([](const std::wstring& path, bool ok) {
+        if (ok) logInfo("recording: saved %s", narrow(path).c_str());
+        else logError("recording: failed while saving %s", narrow(path).c_str());
         std::lock_guard<std::mutex> lock(g.recordMutex);
         if (ok) g.lastRecording = path;
         size_t slash = path.find_last_of(L"\\/");
@@ -1540,6 +1549,7 @@ static GLFWmonitor* visualsMonitor() { return monitorForWindow(g.window); }
 static void nextScene(int delta) {
     int n = (int)allScenes().size();
     g.settings.r.sceneIndex = ((g.settings.r.sceneIndex + delta) % n + n) % n;
+    logDebug("style %d of %d", g.settings.r.sceneIndex + 1, n);
 }
 
 /// Builds the MilkDrop part of the style list again: bundled presets, then the user's folder.
@@ -1558,6 +1568,7 @@ static void refreshMilkdrop() {
 }
 
 static void startAudio() {
+    logInfo("audio: starting \"%s\"", g.settings.audioSource.empty() ? "default" : g.settings.audioSource.c_str());
     g.audio.start(g.settings.audioSource);
 }
 
@@ -1890,8 +1901,9 @@ static void remoteSet(const std::string& id, const FlatJson& m) {
         {"layers.explode", &r.layers.explode, 0, 100}, {"layers.bands", &r.layers.bands, 0, 100},
         {"layers.scatter", &r.layers.scatter, 0, 100},
         {"logo.size", &r.logoSize, 0.08f, 2.4f},   {"logo.glow", &r.glow, 0, 1.5f},
-        {"logo.tint", &r.logoTint, 0, 1},          {"audio.sensitivity", &g.settings.sensitivity, 0.2f, 4},
-        {"audio.beatThreshold", &g.settings.beatThreshold, 1.1f, 2.2f},
+        {"logo.tint", &r.logoTint, 0, 1},
+        {"audio.sensitivity", &g.settings.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax},
+        {"audio.beatThreshold", &g.settings.beatThreshold, audio_tuning::kBeatThresholdSliderMin, audio_tuning::kBeatThresholdSliderMax},
         {"look.beatFlash", &r.beatFlash, 0, 1},    {"look.brightness", &r.brightness, 0.4f, 1.6f},
     };
     for (const auto& s : sliders)
@@ -2462,8 +2474,9 @@ static void audioPanelBody() {
     ImGui::SameLine();
     if (ui3d::button("Restart audio")) startAudio();
     ui3d::beginWell();
-    slider("Sensitivity", &g.settings.sensitivity, 0.2f, 4.0f);
-    slider("Beat threshold", &g.settings.beatThreshold, 1.1f, 2.2f, "%.2fx");
+    slider("Sensitivity", &g.settings.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax);
+    slider("Beat threshold", &g.settings.beatThreshold, audio_tuning::kBeatThresholdSliderMin,
+           audio_tuning::kBeatThresholdSliderMax, "%.2fx");
     ui3d::endWell();
     ImGui::TextDisabled("%s", narrow(g.audio.status()).c_str());
 }
@@ -2654,19 +2667,40 @@ static void styleListBody(RenderSettings& r, int cur) {
 }
 
 static void keysPanelBody() {
-    const char* rows[][2] = {{"F / F11", "Full screen"},    {"T / S", "Show / hide toolbar"},
-                             {"Esc", "Hide toolbar / exit full screen"}, {"L", "Add a logo"},
-                             {"G", "Show / hide logo"},     {"Left / Right", "Previous / next style"},
-                             {"A", "Auto-cycle on / off"},  {"D", "Detach / attach the controls"},
-                             {"R", "Start / stop recording"}};
-    for (auto& row : rows) {
-        ImGui::TextUnformatted(row[0]);
+    for (const KeyHelp& row : kKeyHelp) {   // shared/core/key_bindings.h
+        ImGui::TextUnformatted(row.keys);
         ImGui::SameLine(110 * g.dpi);
-        ImGui::TextDisabled("%s", row[1]);
+        ImGui::TextDisabled("%s", row.what);
     }
     ImGui::Spacing();
     ImGui::TextDisabled("Move the mouse to the top edge to bring the toolbar back. On a small screen the menus "
                         "show single letters: hold the mouse over one to see its name.");
+}
+
+/// Runs a keyboard shortcut (see shared/core/key_bindings.h). Returns false when the key should
+/// go on to the window as usual.
+static bool runKeyAction(KeyAction action) {
+    switch (action) {
+    case KeyAction::NextStyle: nextScene(1); return true;
+    case KeyAction::PreviousStyle: nextScene(-1); return true;
+    case KeyAction::ToggleFullscreen: toggleFullscreen(); return true;
+    case KeyAction::Escape:
+        if (g.toolbarVisible && !g.anyPopupOpen && !g.settings.controlsDetached) g.toolbarVisible = false;
+        else if (g.fullscreen) toggleFullscreen();
+        return true;
+    case KeyAction::ToggleToolbar:
+        if (g.settings.controlsDetached) return false;
+        g.toolbarVisible = !g.toolbarVisible;
+        g.lastActivity = nowSeconds();
+        return true;
+    case KeyAction::ToggleDetach: g.wantDetach = g.settings.controlsDetached ? 0 : 1; return true;
+    case KeyAction::ToggleRecording: toggleRecording(); return true;
+    case KeyAction::ChooseLogo: chooseLogo(); return true;
+    case KeyAction::ToggleLogo: g.settings.r.showLogo = !g.settings.r.showLogo; return true;
+    case KeyAction::ToggleAutoCycle: g.settings.r.autoCycle = !g.settings.r.autoCycle; return true;
+    case KeyAction::Quit: return false;   // handled by each platform's handleKey
+    }
+    return false;
 }
 
 /// The toolbar over the visuals (it slides away when idle). Left: the style with its arrows,
@@ -3021,31 +3055,24 @@ static bool cursorShouldHide() {
 }
 
 /// Keyboard shortcuts shared by the visuals window and the controls window.
+/// The table itself is shared/core/key_bindings.h; this turns a GLFW key code into the table's
+/// portable code. Ctrl+Q quits (Linux only).
 static bool handleKey(int key, int mods) {
-    bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    int portable = kKeyNone;
     switch (key) {
-    case GLFW_KEY_RIGHT: nextScene(1); return true;
-    case GLFW_KEY_LEFT: nextScene(-1); return true;
-    case GLFW_KEY_F11: toggleFullscreen(); return true;
-    case GLFW_KEY_ESCAPE:
-        if (g.toolbarVisible && !g.anyPopupOpen && !g.settings.controlsDetached) g.toolbarVisible = false;
-        else if (g.fullscreen) toggleFullscreen();
-        return true;
-    case GLFW_KEY_F: if (!ctrl) { toggleFullscreen(); return true; } break;
-    case GLFW_KEY_T:
-    case GLFW_KEY_S:
-    case GLFW_KEY_H:
-        if (!ctrl && !g.settings.controlsDetached) { g.toolbarVisible = !g.toolbarVisible; g.lastActivity = nowSeconds(); return true; }
-        break;
-    case GLFW_KEY_D: if (!ctrl) { g.wantDetach = g.settings.controlsDetached ? 0 : 1; return true; } break;
-    case GLFW_KEY_R: if (!ctrl) { toggleRecording(); return true; } break;
-    case GLFW_KEY_L: if (!ctrl) { chooseLogo(); return true; } break;
-    case GLFW_KEY_O: if (ctrl) { chooseLogo(); return true; } break;
-    case GLFW_KEY_Q: if (ctrl) { g.quitRequested = true; return true; } break;
-    case GLFW_KEY_G: if (!ctrl) { g.settings.r.showLogo = !g.settings.r.showLogo; return true; } break;
-    case GLFW_KEY_A: if (!ctrl) { g.settings.r.autoCycle = !g.settings.r.autoCycle; return true; } break;
+    case GLFW_KEY_RIGHT: portable = kKeyRight; break;
+    case GLFW_KEY_LEFT: portable = kKeyLeft; break;
+    case GLFW_KEY_F11: portable = kKeyF11; break;
+    case GLFW_KEY_ESCAPE: portable = kKeyEscape; break;
+    default: if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) portable = key; break;   // GLFW letters are ASCII
     }
-    return false;
+    const KeyBinding* b = findKeyBinding(portable, ctrl);
+    if (!b) return false;
+    if (b->action == KeyAction::Quit) { g.quitRequested = true; return true; }
+    const bool handled = runKeyAction(b->action);
+    if (handled) logDebug("key %d -> action %d", portable, (int)b->action);
+    return handled;
 }
 
 /// Runs `fn` with the Dear ImGui context of the window an event belongs to.
@@ -3237,7 +3264,7 @@ static void renderControlsWindow() {
 // ---------------------------------------------------------------------------------------------
 
 static void showFatal(const std::string& msg) {
-    std::fprintf(stderr, "Dropocalypse: %s\n", msg.c_str());
+    logError("%s", msg.c_str());
     if (runProgram({"zenity", "--error", "--title=Dropocalypse", "--text=" + msg}) < 0)
         runProgram({"kdialog", "--title", "Dropocalypse", "--error", msg});
 }
@@ -3310,11 +3337,14 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Dropocalypse is already running.\n");
         return 0;
     }
+    setLogFile(narrow(g.dataDir) + "/dropocalypse.log");   // last run only, for bug reports
+    logInfo("Dropocalypse %s starting", APP_VERSION_STR);
     g.settingsPath = g.dataDir + L"/settings.ini";
     g.settingsExisted = loadSettings(g.settingsPath, g.settings);
+    logInfo("settings: %s", g.settingsExisted ? "loaded" : "first run, using defaults");
     g.lastSaved = serialize(g.settings);
 
-    glfwSetErrorCallback([](int code, const char* desc) { std::fprintf(stderr, "GLFW error %d: %s\n", code, desc); });
+    glfwSetErrorCallback([](int code, const char* desc) { logError("GLFW error %d: %s", code, desc); });
     if (!glfwInit()) {
         showFatal("Couldn't open a window. Dropocalypse needs a desktop session (X11 or Wayland).");
         return 1;
@@ -3349,7 +3379,7 @@ int main(int argc, char** argv) {
     }
     // MilkDrop presets: optional. Without projectM the styles just don't appear.
     if (!g.milkHost.init(g.window, milkLibraryDir(), milkBundledDir() / "textures"))
-        std::fprintf(stderr, "Dropocalypse: MilkDrop presets unavailable: %s\n", g.milkHost.error().c_str());
+        logWarning("MilkDrop presets unavailable: %s", g.milkHost.error().c_str());
     refreshMilkdrop();
 
     IMGUI_CHECKVERSION();

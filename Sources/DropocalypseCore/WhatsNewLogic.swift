@@ -1,7 +1,7 @@
 import Foundation
 
 /// When to open the What's New window and which notes go in it. Same rules as
-/// shouldShowWhatsNew / whatsNewEntries in windows/src/core_logic.h.
+/// shouldShowWhatsNew / whatsNewEntries in shared/core/core_logic.h.
 public enum WhatsNewLogic {
     /// `lastSeen` is the version whose notes were last shown (nil when the settings predate the
     /// window). No `lastSeen` on an existing install means "just updated from an older version";

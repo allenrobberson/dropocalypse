@@ -7,7 +7,7 @@ import Foundation
 /// taller than 9:16. Recording sizes follow the same choice, so the file matches
 /// the frame on screen.
 ///
-/// The Windows copy of this math lives in `windows/src/core_logic.h`. Keep them in step.
+/// The Windows copy of this math lives in `shared/core/core_logic.h`. Keep them in step.
 public enum FrameLayout {
     public static let portraitAspect: Double = 9.0 / 16.0
 

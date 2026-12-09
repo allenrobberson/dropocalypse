@@ -94,6 +94,7 @@ static std::vector<std::string> assetUrls(const std::string& json) {
 }
 
 static void failInstall(const std::string& why) {
+    logWarning("update install failed: %s", why.c_str());
     std::lock_guard<std::mutex> lock(gInstall.m);
     gInstall.error = why;
     gInstall.phase = InstallPhase::Failed;

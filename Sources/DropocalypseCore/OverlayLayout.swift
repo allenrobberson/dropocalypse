@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Units match the renderer: x runs from -aspect to aspect and y from -1 (bottom) to 1 (top).
 /// Landscape (aspect >= 1) spaces the items evenly across the width; portrait stacks them top to
-/// bottom. The Windows/Linux copy of this math lives in `windows/src/core_logic.h`. Keep them in step.
+/// bottom. The Windows/Linux copy of this math lives in `shared/core/core_logic.h`. Keep them in step.
 public enum OverlayLayout {
     public static let maxItems = 4
 
@@ -146,7 +146,7 @@ public enum OverlayLayout {
         s.isFinite ? min(max(s, cornerSizeRange.lowerBound), cornerSizeRange.upperBound) : cornerSizeDefault
     }
 
-    /// Same as cornerRect in windows/src/core_logic.h: x from -aspect to aspect, y from -1 (bottom)
+    /// Same as cornerRect in shared/core/core_logic.h: x from -aspect to aspect, y from -1 (bottom)
     /// to 1 (top). The outer edges sit exactly cornerPad in from the frame's edges.
     public static func cornerRect(corner rawCorner: Int, aspect rawAspect: Float, imageAspect rawImage: Float,
                                   size rawSize: Float) -> (cx: Float, cy: Float, hx: Float, hy: Float) {

@@ -5,6 +5,8 @@
 
 #include "audio.h"
 #include "core_logic.h"
+#include "key_bindings.h"
+#include "log.h"
 #include "whats_new_notes.h"
 #include "recorder.h"
 #include "renderer.h"

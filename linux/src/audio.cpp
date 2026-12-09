@@ -1,4 +1,4 @@
-// Dropocalypse for Linux - PulseAudio capture + feature extraction.
+// Dropocalypse for Linux - PulseAudio capture. The analysis is in shared/core/audio_analysis.cpp.
 //
 //  * "What this computer is playing" records the monitor source of an output (sink); this works
 //    on PulseAudio and on PipeWire through pipewire-pulse, which every current desktop ships.
@@ -7,6 +7,7 @@
 //    an envelope follower, so nothing waits on an FFT.
 
 #include "audio.h"
+#include "log.h"
 
 #include <pulse/error.h>
 #include <pulse/pulseaudio.h>
@@ -19,8 +20,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
-
-static constexpr double kPi = 3.14159265358979323846;
 
 // ---------------------------------------------------------------------------------------------
 // UTF-8 <-> wide strings (the UI code is shared with the Windows version, which uses wstring)
@@ -68,115 +67,6 @@ std::string narrow(const std::wstring& w) {
 }
 
 std::string AudioSource::key() const { return (loopback ? "loop:" : "mic:") + narrow(id); }
-
-// ---------------------------------------------------------------------------------------------
-// AudioAnalysis
-// ---------------------------------------------------------------------------------------------
-
-AudioAnalysis::AudioAnalysis() {
-    for (auto& v : ring_) v.store(0.0f, std::memory_order_relaxed);
-}
-
-AudioSnapshot AudioAnalysis::snapshot() const {
-    AudioSnapshot s;
-    s.beatCount = beatCount_.load(std::memory_order_acquire);
-    s.bass = bass_.load(std::memory_order_relaxed);
-    s.mid = mid_.load(std::memory_order_relaxed);
-    s.treble = treble_.load(std::memory_order_relaxed);
-    s.level = level_.load(std::memory_order_relaxed);
-    s.beatStrength = beatStrength_.load(std::memory_order_relaxed);
-    return s;
-}
-
-void AudioAnalysis::copyRecent(float* out, int count) const {
-    int end = writeIndex_.load(std::memory_order_acquire);
-    int idx = (end - count) & RingMask;
-    for (int i = 0; i < count; ++i) {
-        out[i] = ring_[idx].load(std::memory_order_relaxed);
-        idx = (idx + 1) & RingMask;
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// DSP
-// ---------------------------------------------------------------------------------------------
-
-Biquad Biquad::lowPass(double cutoff, double sampleRate, double q) {
-    Biquad f;
-    double w0 = 2 * kPi * cutoff / sampleRate;
-    double alpha = std::sin(w0) / (2 * q);
-    double cosw = std::cos(w0);
-    double a0 = 1 + alpha;
-    f.b0 = (float)(((1 - cosw) / 2) / a0);
-    f.b1 = (float)((1 - cosw) / a0);
-    f.b2 = f.b0;
-    f.a1 = (float)((-2 * cosw) / a0);
-    f.a2 = (float)((1 - alpha) / a0);
-    return f;
-}
-
-EnvelopeFollower::EnvelopeFollower(double attackMs, double releaseMs, double sr) {
-    attack = (float)(1 - std::exp(-1 / (attackMs * 0.001 * sr)));
-    release = (float)(1 - std::exp(-1 / (releaseMs * 0.001 * sr)));
-}
-
-AutoGain::AutoGain(double halfLifeSeconds, double sr) {
-    decay = (float)std::pow(0.5, 1 / (halfLifeSeconds * sr));
-}
-
-FeatureExtractor::FeatureExtractor(double sr)
-    : bassLP1_(Biquad::lowPass(140, sr)), bassLP2_(Biquad::lowPass(140, sr)),
-      midLP1_(Biquad::lowPass(2500, sr)), midLP2_(Biquad::lowPass(2500, sr)),
-      bassEnv_(1, 110, sr), midEnv_(1, 90, sr), trebleEnv_(0.5, 70, sr), levelEnv_(2, 200, sr),
-      bassAGC_(3, sr), midAGC_(3, sr), trebleAGC_(3, sr) {
-    averageCoef_ = (float)(1 - std::exp(-1 / (0.6 * sr)));
-    refractorySamples_ = (int)(0.14 * sr);
-    samplesSinceBeat_ = refractorySamples_;
-}
-
-void FeatureExtractor::process(const float* samples, int count, AudioAnalysis& out) {
-    if (count <= 0) return;
-    out.pushBlock(samples, count);
-    float sens = std::max(0.05f, out.sensitivity.load(std::memory_order_relaxed));
-    float floorLevel = 0.004f / sens;
-    float b = 0, m = 0, t = 0, l = 0;
-
-    for (int i = 0; i < count; ++i) {
-        float x = samples[i];
-        float low = bassLP2_.process(bassLP1_.process(x));
-        float belowMid = midLP2_.process(midLP1_.process(x));
-        b = bassEnv_.process(low);
-        m = midEnv_.process(belowMid - low);
-        t = trebleEnv_.process(x - belowMid);
-        l = levelEnv_.process(x);
-        bassAGC_.peak = std::max(b, bassAGC_.peak * bassAGC_.decay);
-        midAGC_.peak = std::max(m, midAGC_.peak * midAGC_.decay);
-        trebleAGC_.peak = std::max(t, trebleAGC_.peak * trebleAGC_.decay);
-        bassAverage_ += (b - bassAverage_) * averageCoef_;
-    }
-    auto flushDenorm = [](Biquad& f) {
-        if (std::fabs(f.z1) < 1e-20f) f.z1 = 0;
-        if (std::fabs(f.z2) < 1e-20f) f.z2 = 0;
-    };
-    flushDenorm(bassLP1_); flushDenorm(bassLP2_);
-    flushDenorm(midLP1_);  flushDenorm(midLP2_);
-
-    float bn = b / std::max(bassAGC_.peak, floorLevel);
-    float mn = m / std::max(midAGC_.peak, floorLevel * 0.6f);
-    float tn = t / std::max(trebleAGC_.peak, floorLevel * 0.4f);
-    out.publish(bn, mn, tn, std::min(1.0f, l * 2));
-
-    samplesSinceBeat_ += count;
-    float threshold = out.beatThreshold.load(std::memory_order_relaxed);
-    if (samplesSinceBeat_ >= refractorySamples_ && b > floorLevel &&
-        b > bassAverage_ * threshold && b > lastBass_) {
-        float strength = std::min(1.0f, std::max(0.25f, (b / std::max(bassAverage_, 1e-6f) - 1) / 1.5f));
-        out.publishBeat(strength);
-        samplesSinceBeat_ = 0;
-    }
-    lastBass_ = b;
-}
-
 
 // ---------------------------------------------------------------------------------------------
 // Device list (PulseAudio introspection, run synchronously on a private main loop)
@@ -304,7 +194,9 @@ std::wstring AudioCapture::status() const {
 
 void AudioCapture::setStatus(const std::wstring& s) {
     std::lock_guard<std::mutex> lock(statusMutex_);
+    if (s == status_) return;   // retries repeat the same message: log it once
     status_ = s;
+    logInfo("audio: %s", narrow(s).c_str());
 }
 
 void AudioCapture::start(const std::string& key) {

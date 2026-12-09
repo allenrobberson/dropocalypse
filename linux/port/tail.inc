@@ -7,31 +7,24 @@ static bool cursorShouldHide() {
 }
 
 /// Keyboard shortcuts shared by the visuals window and the controls window.
+/// The table itself is shared/core/key_bindings.h; this turns a GLFW key code into the table's
+/// portable code. Ctrl+Q quits (Linux only).
 static bool handleKey(int key, int mods) {
-    bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    int portable = kKeyNone;
     switch (key) {
-    case GLFW_KEY_RIGHT: nextScene(1); return true;
-    case GLFW_KEY_LEFT: nextScene(-1); return true;
-    case GLFW_KEY_F11: toggleFullscreen(); return true;
-    case GLFW_KEY_ESCAPE:
-        if (g.toolbarVisible && !g.anyPopupOpen && !g.settings.controlsDetached) g.toolbarVisible = false;
-        else if (g.fullscreen) toggleFullscreen();
-        return true;
-    case GLFW_KEY_F: if (!ctrl) { toggleFullscreen(); return true; } break;
-    case GLFW_KEY_T:
-    case GLFW_KEY_S:
-    case GLFW_KEY_H:
-        if (!ctrl && !g.settings.controlsDetached) { g.toolbarVisible = !g.toolbarVisible; g.lastActivity = nowSeconds(); return true; }
-        break;
-    case GLFW_KEY_D: if (!ctrl) { g.wantDetach = g.settings.controlsDetached ? 0 : 1; return true; } break;
-    case GLFW_KEY_R: if (!ctrl) { toggleRecording(); return true; } break;
-    case GLFW_KEY_L: if (!ctrl) { chooseLogo(); return true; } break;
-    case GLFW_KEY_O: if (ctrl) { chooseLogo(); return true; } break;
-    case GLFW_KEY_Q: if (ctrl) { g.quitRequested = true; return true; } break;
-    case GLFW_KEY_G: if (!ctrl) { g.settings.r.showLogo = !g.settings.r.showLogo; return true; } break;
-    case GLFW_KEY_A: if (!ctrl) { g.settings.r.autoCycle = !g.settings.r.autoCycle; return true; } break;
+    case GLFW_KEY_RIGHT: portable = kKeyRight; break;
+    case GLFW_KEY_LEFT: portable = kKeyLeft; break;
+    case GLFW_KEY_F11: portable = kKeyF11; break;
+    case GLFW_KEY_ESCAPE: portable = kKeyEscape; break;
+    default: if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) portable = key; break;   // GLFW letters are ASCII
     }
-    return false;
+    const KeyBinding* b = findKeyBinding(portable, ctrl);
+    if (!b) return false;
+    if (b->action == KeyAction::Quit) { g.quitRequested = true; return true; }
+    const bool handled = runKeyAction(b->action);
+    if (handled) logDebug("key %d -> action %d", portable, (int)b->action);
+    return handled;
 }
 
 /// Runs `fn` with the Dear ImGui context of the window an event belongs to.
@@ -223,7 +216,7 @@ static void renderControlsWindow() {
 // ---------------------------------------------------------------------------------------------
 
 static void showFatal(const std::string& msg) {
-    std::fprintf(stderr, "Dropocalypse: %s\n", msg.c_str());
+    logError("%s", msg.c_str());
     if (runProgram({"zenity", "--error", "--title=Dropocalypse", "--text=" + msg}) < 0)
         runProgram({"kdialog", "--title", "Dropocalypse", "--error", msg});
 }
@@ -296,11 +289,14 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Dropocalypse is already running.\n");
         return 0;
     }
+    setLogFile(narrow(g.dataDir) + "/dropocalypse.log");   // last run only, for bug reports
+    logInfo("Dropocalypse %s starting", APP_VERSION_STR);
     g.settingsPath = g.dataDir + L"/settings.ini";
     g.settingsExisted = loadSettings(g.settingsPath, g.settings);
+    logInfo("settings: %s", g.settingsExisted ? "loaded" : "first run, using defaults");
     g.lastSaved = serialize(g.settings);
 
-    glfwSetErrorCallback([](int code, const char* desc) { std::fprintf(stderr, "GLFW error %d: %s\n", code, desc); });
+    glfwSetErrorCallback([](int code, const char* desc) { logError("GLFW error %d: %s", code, desc); });
     if (!glfwInit()) {
         showFatal("Couldn't open a window. Dropocalypse needs a desktop session (X11 or Wayland).");
         return 1;
@@ -335,7 +331,7 @@ int main(int argc, char** argv) {
     }
     // MilkDrop presets: optional. Without projectM the styles just don't appear.
     if (!g.milkHost.init(g.window, milkLibraryDir(), milkBundledDir() / "textures"))
-        std::fprintf(stderr, "Dropocalypse: MilkDrop presets unavailable: %s\n", g.milkHost.error().c_str());
+        logWarning("MilkDrop presets unavailable: %s", g.milkHost.error().c_str());
     refreshMilkdrop();
 
     IMGUI_CHECKVERSION();
