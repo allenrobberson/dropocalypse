@@ -2,6 +2,11 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.9.1
+- 📜 **License: PolyForm Noncommercial 1.0.0 plus an Additional Permission** for use at paid gigs, venues and streams; no reselling or bundling in paid or ad-supported products without written permission. 1.9.0 and earlier stay MIT. See [LICENSE](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE).
+- 📦 **License files in every download.** `LICENSE.txt` and the new `THIRD-PARTY-NOTICES.txt` (projectM LGPL-2.1 text and exact source commit, Dear ImGui, QR Code generator, GLFW, stb) ship in the Mac app bundle and .dmg, the Windows zip and Store package, the Linux tar.gz and the AppImage (`usr/share/doc/dropocalypse`).
+- ℹ️ **In-app license.** Mac: Dropocalypse menu → License and Third-Party Notices, plus a copyright line and credits in the standard About window. Windows and Linux: copyright, license summary and buttons for both files at the bottom of the Updates menu.
+
 ## 1.9.0
 - 🎞 **Animated GIF logos** (Mac, Windows, Linux). A shared decoder (`shared/remote/logo_gif.cpp`) composes every frame the way browsers do (transparency, disposal, interlace, local palettes), scales to the logo size limit and crops all frames to one box. Items and corner logos animate by swapping frames into their texture (Metal uses a 3-texture ring). Logo layers (wave/explode/scatter) skip animated logos.
 - 🧽 **Transparent backgrounds for GIFs.** The background color from the first frame is cleared from every frame. The kept result is the original GIF renamed `.clear1.gif` / `.clear2.gif` and cleared again on load (GIF can't store soft edges).

@@ -2,8 +2,9 @@ Required Notice: Copyright (c) 2026 Allen Robberson (https://github.com/allenrob
 
 Dropocalypse is free, and its source code is public. You may use it, change it and
 share it under the PolyForm Noncommercial License 1.0.0 below, together with the
-Additional Permission right after this paragraph. Selling Dropocalypse, or putting it
-in a product or service that makes money, needs written permission from Allen
+Additional Permission right after this paragraph. That permission lets you use it at
+paid gigs, venues and streams. Selling Dropocalypse, or putting it in a product or
+service that you charge for or that shows ads, needs written permission from Allen
 Robberson.
 
 ## Additional Permission: use it at your shows
@@ -28,10 +29,11 @@ versions stay under the MIT License. These terms apply from version 1.9.1 on.
 
 ## Other people's code
 
-Parts that came from other projects keep their own licenses, which are included
-with them: projectM (LGPL-2.1, used for the MilkDrop presets), Dear ImGui (MIT),
-QR Code generator by Project Nayuki (MIT), stb (public domain or MIT) and the
-MilkDrop presets (see milkdrop/CREDITS.md).
+Parts that came from other projects keep their own licenses, and these terms do not
+apply to them: projectM (LGPL-2.1, used for the MilkDrop presets), Dear ImGui (MIT),
+QR Code generator by Project Nayuki (MIT), GLFW (zlib), stb (public domain or MIT) and
+the MilkDrop presets (see milkdrop/CREDITS.md). Their notices and license texts are in
+THIRD-PARTY-NOTICES.txt, which comes with every download.
 
 ---
 

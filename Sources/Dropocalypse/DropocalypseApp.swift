@@ -32,6 +32,7 @@ struct DropocalypseApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("What's New in Dropocalypse…") { model.whatsNew.show() }
+                Button("License and Third-Party Notices…") { LicenseFiles.open() }
                 if UpdateChecker.isEnabled {
                     Button("Check for Updates…") { model.updates.check(userInitiated: true) }
                 }

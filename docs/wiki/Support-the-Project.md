@@ -18,4 +18,6 @@ Sponsorships go to the developer and keep the project going. They cover the year
 
 ## License
 
-[License](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE): free to use, change and share, including at paid gigs, venues and streams; not for resale or for paid products without permission. Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp; all visuals are original code.
+[License](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE): the PolyForm Noncommercial License 1.0.0 with an extra permission for shows. Free to use, change and share, including at paid gigs, venues and streams; not for resale or for paid products without permission. Versions 1.9.0 and earlier were released under the MIT License.
+
+Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 31 built-in styles are original code; the MilkDrop presets play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1) and belong to their authors ([credits](https://github.com/allenrobberson/dropocalypse/blob/main/milkdrop/CREDITS.md)). Other projects' licenses are in [THIRD-PARTY-NOTICES.txt](https://github.com/allenrobberson/dropocalypse/blob/main/THIRD-PARTY-NOTICES.txt).

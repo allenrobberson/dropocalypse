@@ -47,7 +47,7 @@ PRIVATE BY DESIGN
 Audio is analyzed live on your PC and never sent anywhere; it's only saved when you press Record, and only to your own computer. No accounts, no ads, no tracking.
 
 FREE, WITH PUBLIC SOURCE CODE
-Dropocalypse is free to use, including at paid gigs, venues and streams, and its source code is public. Source code, guide and community: github.com/allenrobberson/dropocalypse
+Dropocalypse is free to use, including at paid gigs, venues and streams, and its source code is public. It may not be resold or built into paid or ad-supported products without permission. License: PolyForm Noncommercial 1.0.0 with an extra permission for shows (github.com/allenrobberson/dropocalypse/blob/main/LICENSE). Source code, guide and community: github.com/allenrobberson/dropocalypse
 
 Note: Dropocalypse shows rapidly changing, flashing visuals. Viewer discretion is advised for people with photosensitive epilepsy.
 
