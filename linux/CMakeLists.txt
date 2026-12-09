@@ -38,6 +38,7 @@ add_executable(dropocalypse
     src/main.cpp
     src/audio.cpp
     ../shared/core/audio_analysis.cpp
+    ../shared/core/log.cpp
     src/renderer.cpp
     src/logo.cpp
     src/recorder.cpp
@@ -63,6 +64,10 @@ target_link_libraries(dropocalypse PRIVATE glfw OpenGL::GL CURL::libcurl PkgConf
 # Unit tests for the shared update / auto-cycle / layout rules (same file the Windows build runs).
 add_executable(dropocalypse_tests ../windows/tests/core_logic_test.cpp)
 target_include_directories(dropocalypse_tests PRIVATE ../shared/core)
+# Shared core: audio analysis, keyboard shortcuts, logging.
+add_executable(shared_core_tests ../shared/core/tests/shared_core_test.cpp ../shared/core/audio_analysis.cpp ../shared/core/log.cpp)
+target_include_directories(shared_core_tests PRIVATE ../shared/core)
+target_link_libraries(shared_core_tests PRIVATE Threads::Threads)
 add_executable(remote_server_tests ../shared/remote/tests/remote_server_test.cpp
     ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp ../shared/remote/qrcodegen.c)
 target_include_directories(remote_server_tests PRIVATE ../shared/remote ../shared/remote/include)

@@ -21,6 +21,7 @@ add_executable(Dropocalypse WIN32
     src/main.cpp
     src/audio.cpp
     ../shared/core/audio_analysis.cpp
+    ../shared/core/log.cpp
     src/renderer.cpp
     src/logo.cpp
     src/recorder.cpp
@@ -32,6 +33,8 @@ add_executable(Dropocalypse WIN32
     ../shared/core/remote_json.h
     ../shared/core/audio_analysis.h
     ../shared/core/audio_tuning.h
+    ../shared/core/key_bindings.h
+    ../shared/core/log.h
     src/recorder.h
     src/milkdrop.h
     src/milkdrop_host.h
@@ -70,6 +73,13 @@ if(BUILD_TESTING)
         target_compile_options(dropocalypse_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME core_logic COMMAND dropocalypse_tests)
+    add_executable(shared_core_tests ../shared/core/tests/shared_core_test.cpp
+        ../shared/core/audio_analysis.cpp ../shared/core/log.cpp)
+    target_include_directories(shared_core_tests PRIVATE ../shared/core)
+    if(MSVC)
+        target_compile_options(shared_core_tests PRIVATE /W3 /permissive- /utf-8)
+    endif()
+    add_test(NAME shared_core COMMAND shared_core_tests)
     add_executable(remote_server_tests ../shared/remote/tests/remote_server_test.cpp
         ../shared/remote/remote_server.cpp ../shared/remote/logo_background.cpp ../shared/remote/logo_gif.cpp ../shared/remote/qrcodegen.c)
     target_include_directories(remote_server_tests PRIVATE ../shared/remote ../shared/remote/include)

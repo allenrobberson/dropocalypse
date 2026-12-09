@@ -11,6 +11,7 @@
 //  * Bass is tracked per sample with an IIR filter + envelope follower; nothing waits on an FFT.
 
 #include "audio.h"
+#include "log.h"
 #include "core_logic.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -120,7 +121,9 @@ std::wstring AudioCapture::status() const {
 
 void AudioCapture::setStatus(const std::wstring& s) {
     std::lock_guard<std::mutex> lock(statusMutex_);
+    if (s == status_) return;   // retries repeat the same message: log it once
     status_ = s;
+    logInfo("audio: %s", narrow(s).c_str());
 }
 
 void AudioCapture::start(const std::string& key) {

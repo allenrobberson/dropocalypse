@@ -7,6 +7,7 @@
 //    an envelope follower, so nothing waits on an FFT.
 
 #include "audio.h"
+#include "log.h"
 
 #include <pulse/error.h>
 #include <pulse/pulseaudio.h>
@@ -193,7 +194,9 @@ std::wstring AudioCapture::status() const {
 
 void AudioCapture::setStatus(const std::wstring& s) {
     std::lock_guard<std::mutex> lock(statusMutex_);
+    if (s == status_) return;   // retries repeat the same message: log it once
     status_ = s;
+    logInfo("audio: %s", narrow(s).c_str());
 }
 
 void AudioCapture::start(const std::string& key) {
