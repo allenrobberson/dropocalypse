@@ -31,6 +31,8 @@ Copy-Item -LiteralPath $ExePath -Destination (Join-Path $Stage "Dropocalypse.exe
 Get-ChildItem -LiteralPath (Split-Path -Parent $ExePath) -Filter *.dll | Copy-Item -Destination $Stage
 Copy-Item -Recurse -Force windows/store/Assets (Join-Path $Stage "Assets")
 Copy-Item LICENSE (Join-Path $Stage "LICENSE.txt")
+Copy-Item THIRD-PARTY-NOTICES.txt (Join-Path $Stage "THIRD-PARTY-NOTICES.txt")
+Copy-Item milkdrop/CREDITS.md (Join-Path $Stage "MilkDrop-credits.txt")
 
 $manifest = Get-Content windows/store/AppxManifest.xml -Raw
 $manifest = $manifest.Replace('__IDENTITY_NAME__', $name).Replace('__PUBLISHER__', $pub)

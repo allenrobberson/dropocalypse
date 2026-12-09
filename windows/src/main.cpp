@@ -519,6 +519,17 @@ static std::wstring dirOf(const std::wstring& p) {
     return s == std::wstring::npos ? L"." : p.substr(0, s);
 }
 
+/// Opens a text file that ships beside the program (LICENSE.txt, THIRD-PARTY-NOTICES.txt),
+/// or the license on GitHub when it isn't there (a build run from the build folder).
+static void openLicenseDoc(const char* name) {
+    std::wstring path = dirOf(exePath()) + L"\\" + widen(name);
+    if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+        ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    else
+        ShellExecuteW(nullptr, L"open", L"https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE", nullptr,
+                      nullptr, SW_SHOWNORMAL);
+}
+
 /// Trusted Authenticode signature and the signing certificate's simple display name (the publisher).
 struct AuthenticodeResult {
     bool hasSignature = false;
@@ -2545,12 +2556,24 @@ static void lookPanelBody(RenderSettings& r) {
 }
 
 
+/// Copyright, license summary and buttons for the full texts, at the bottom of the Updates menu.
+static void aboutBody() {
+    ImGui::Separator();
+    ImGui::TextDisabled("Copyright (c) 2026 Allen Robberson");
+    ImGui::TextWrapped("Free to use, including at paid gigs, venues and streams. Not for resale. "
+                       "License: PolyForm Noncommercial 1.0.0 with an extra permission for shows.");
+    if (ui3d::smallButton("License")) openLicenseDoc("LICENSE.txt");
+    ImGui::SameLine();
+    if (ui3d::smallButton("Third-party notices")) openLicenseDoc("THIRD-PARTY-NOTICES.txt");
+}
+
 /// The Updates menu: version, check now, automatic checks, and installing a new version.
 static void updatesPanelBody() {
     if (kStoreEdition) {
         ImGui::TextUnformatted("Updates come automatically from the Microsoft Store.");
         ImGui::TextDisabled("Version %s", APP_VERSION_STR);
         if (ui3d::button("What's new")) showWhatsNew();
+        aboutBody();
         return;
     }
     if (updateAvailable() && !g.settings.latestVersion.empty()) {
@@ -2571,6 +2594,7 @@ static void updatesPanelBody() {
         std::lock_guard<std::mutex> lock(gUpdate.m);
         if (!gUpdate.message.empty()) ImGui::TextUnformatted(gUpdate.message.c_str());
     }
+    aboutBody();
 }
 
 static void styleRow(RenderSettings& r, int i, int cur) {

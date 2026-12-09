@@ -55,6 +55,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Allen Robberson. Free to use, including at paid gigs; not for resale. PolyForm Noncommercial 1.0.0 + show permission.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <key>NSAudioCaptureUsageDescription</key>
@@ -70,6 +71,11 @@ PLIST
 if [ -f "Resources/AppIcon.icns" ]; then
   cp "Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
+
+# License, third-party notices and the credits the standard About window shows.
+cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+cp THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+cp Resources/Credits.html "$APP/Contents/Resources/Credits.html"
 
 # MilkDrop presets: the bundled presets and textures, and the projectM engine (LGPL, built by
 # scripts/build-projectm.sh). Without the engine the app still runs; the MilkDrop styles just
@@ -133,6 +139,8 @@ ln -s /Applications "$STAGING/Applications"
 if [ -f "docs/Dropocalypse-User-Guide.pdf" ]; then
   cp "docs/Dropocalypse-User-Guide.pdf" "$STAGING/Dropocalypse User Guide.pdf"
 fi
+cp LICENSE "$STAGING/License.txt"
+cp THIRD-PARTY-NOTICES.txt "$STAGING/Third-Party Notices.txt"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGING"
 

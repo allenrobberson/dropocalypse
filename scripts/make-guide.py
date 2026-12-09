@@ -942,8 +942,12 @@ def build():
           "or putting it in a paid product, needs permission (see the LICENSE file). The full source code, the "
           "latest downloads and the online version of this guide are at "
           "<b>github.com/allenrobberson/dropocalypse</b>.", body),
+        P("License: the PolyForm Noncommercial License 1.0.0 with an extra permission for shows. Versions 1.9.0 and "
+          "earlier were released under the MIT License. To read the license and the other projects' notices, on a Mac "
+          "open the <b>Dropocalypse</b> menu and choose <b>License and Third-Party Notices</b>; on Windows and Linux "
+          "use the buttons at the bottom of the <b>Updates</b> menu. Both files also come with every download.", small),
         P("Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The built-in styles are original code; MilkDrop "
-          "presets play through projectM (LGPL) and belong to their authors.", small),
+          "presets play through projectM (LGPL 2.1) and belong to their authors.", small),
         sub("Questions, ideas and bug reports"),
         P("Ask questions, suggest new styles or show off your setup in <b>Discussions</b> at "
           "<b>github.com/allenrobberson/dropocalypse/discussions</b>. Found a bug? Open an issue at "

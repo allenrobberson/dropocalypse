@@ -537,6 +537,28 @@ static void openDownloadPage() {
     openWithDesktop(url);
 }
 
+
+/// Opens a text file that ships with the program (LICENSE.txt, THIRD-PARTY-NOTICES.txt): beside it in
+/// the tar.gz, in usr/share/doc/dropocalypse in the AppImage. Falls back to the license on GitHub.
+static void openLicenseDoc(const char* name) {
+    std::error_code ec;
+    std::vector<std::filesystem::path> dirs;
+    std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec) {
+        dirs.push_back(exe.parent_path());
+        dirs.push_back(exe.parent_path().parent_path() / "share" / "doc" / "dropocalypse");
+    }
+    if (const char* appdir = std::getenv("APPDIR")) dirs.push_back(std::filesystem::path(appdir) / "usr/share/doc/dropocalypse");
+    for (const auto& d : dirs) {
+        std::filesystem::path p = d / name;
+        if (std::filesystem::exists(p, ec)) {
+            openWithDesktop(p.string());
+            return;
+        }
+    }
+    openWithDesktop("https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Update now (AppImage): download the new AppImage, check it against the release's
 // SHA256SUMS.txt, put it in place of this one (renaming over a running AppImage is safe), start it
@@ -2472,12 +2494,24 @@ static void lookPanelBody(RenderSettings& r) {
 }
 
 
+/// Copyright, license summary and buttons for the full texts, at the bottom of the Updates menu.
+static void aboutBody() {
+    ImGui::Separator();
+    ImGui::TextDisabled("Copyright (c) 2026 Allen Robberson");
+    ImGui::TextWrapped("Free to use, including at paid gigs, venues and streams. Not for resale. "
+                       "License: PolyForm Noncommercial 1.0.0 with an extra permission for shows.");
+    if (ui3d::smallButton("License")) openLicenseDoc("LICENSE.txt");
+    ImGui::SameLine();
+    if (ui3d::smallButton("Third-party notices")) openLicenseDoc("THIRD-PARTY-NOTICES.txt");
+}
+
 /// The Updates menu: version, check now, automatic checks, and installing a new version.
 static void updatesPanelBody() {
     if (kStoreEdition) {
         ImGui::TextUnformatted("Updates come automatically from the Microsoft Store.");
         ImGui::TextDisabled("Version %s", APP_VERSION_STR);
         if (ui3d::button("What's new")) showWhatsNew();
+        aboutBody();
         return;
     }
     if (updateAvailable() && !g.settings.latestVersion.empty()) {
@@ -2498,6 +2532,7 @@ static void updatesPanelBody() {
         std::lock_guard<std::mutex> lock(gUpdate.m);
         if (!gUpdate.message.empty()) ImGui::TextUnformatted(gUpdate.message.c_str());
     }
+    aboutBody();
 }
 
 static void styleRow(RenderSettings& r, int i, int cur) {

@@ -119,6 +119,10 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 
 ## 🆕 What's new
 
+### 1.9.1: new license, same free app
+- 📜 Still free to use, change and share, including at paid gigs, venues and streams. Selling it or building it into a paid product now needs permission ([LICENSE](LICENSE)). 1.9.0 and earlier stay MIT.
+- ℹ️ License and third-party notices are now in the app and in every download.
+
 ### 1.9.0: animated GIF logos
 - 🎞 **Animated GIF logos**: add a GIF as a logo or corner logo and it plays on its own loop.
 - 🧽 **Transparent GIF backgrounds**: the background is cleared from every frame, no flicker.
@@ -693,4 +697,4 @@ Dropocalypse is free and always will be. If it livens up your shows or streams, 
 
 Free to use, change and share, including at paid gigs, venues and streams. You may not sell it or put it in a paid product without permission. See [LICENSE](LICENSE): the PolyForm Noncommercial License 1.0.0 with an extra permission for shows. Versions 1.9.0 and earlier were released under the MIT License.
 
-Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 31 built-in styles are original code. The MilkDrop styles play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1), shipped as a separate library beside the app that you can replace with your own build; the 9 bundled presets belong to their authors, listed in [milkdrop/CREDITS.md](milkdrop/CREDITS.md). No Shadertoy shaders are bundled. The Windows and Linux toolbars use [Dear ImGui](https://github.com/ocornut/imgui) (MIT); the Linux version also uses [GLFW](https://www.glfw.org) (zlib) and [stb](https://github.com/nothings/stb).
+Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 31 built-in styles are original code. The MilkDrop styles play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1), shipped as a separate library beside the app that you can replace with your own build; the 9 bundled presets belong to their authors, listed in [milkdrop/CREDITS.md](milkdrop/CREDITS.md). No Shadertoy shaders are bundled. The Windows and Linux toolbars use [Dear ImGui](https://github.com/ocornut/imgui) (MIT); the Linux version also uses [GLFW](https://www.glfw.org) (zlib) and [stb](https://github.com/nothings/stb). Their notices and license texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which also comes with every download.
