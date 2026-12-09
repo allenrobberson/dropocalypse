@@ -25,7 +25,9 @@ final class AudioCapture: ObservableObject {
     private var pendingOutputChange = false
     /// True while the selected source is Mac audio rather than a mic or line-in.
     @Published private(set) var isTapSource = false
-    @Published private(set) var statusText: String = "Starting…"
+    @Published private(set) var statusText: String = "Starting…" {
+        didSet { if statusText != oldValue { Log.audio.info("\(self.statusText, privacy: .public)") } }
+    }
     @Published private(set) var isRunning = false
     @Published private(set) var permissionDenied = false
     @Published private(set) var ioBufferFrames: UInt32 = 0

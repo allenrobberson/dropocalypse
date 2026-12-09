@@ -209,9 +209,11 @@ final class VisualizerModel: NSObject, ObservableObject {
             try recorder.start(url: url, quality: quality, portrait: settings.pictureOrientation != 0, device: device)
         } catch {
             if scoped { folder.stopAccessingSecurityScopedResource() }
+            Log.recording.error("couldn't start: \(error.localizedDescription, privacy: .public)")
             recordMessage = "Couldn't start recording: \(error.localizedDescription)"
             return
         }
+        Log.recording.info("started \(url.lastPathComponent, privacy: .public)")
         recordFolderAccess = scoped ? folder : nil
         self.recorder = recorder
         RecordingAudioTap.shared.attach(recorder)
@@ -240,9 +242,11 @@ final class VisualizerModel: NSObject, ObservableObject {
             if self.recorder === finishedRecorder { self.recorder = nil }
             self.isFinishingRecording = false
             if let url {
+                Log.recording.info("saved \(url.lastPathComponent, privacy: .public)")
                 self.lastRecordingURL = url
                 self.recordMessage = "Saved \(url.lastPathComponent)"
             } else {
+                Log.recording.error("failed: \(error?.localizedDescription ?? "unknown error", privacy: .public)")
                 self.recordMessage = "Recording failed: \(error?.localizedDescription ?? "unknown error")"
             }
             let message = self.recordMessage
@@ -1284,32 +1288,37 @@ final class VisualizerModel: NSObject, ObservableObject {
             if event.window?.firstResponder is NSTextView { return event }
             // Leave shortcuts that use ⌘/⌃/⌥ to the menus.
             if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty { return event }
-            switch event.keyCode {
-            case 124: self.nextScene(1); return nil   // →
-            case 123: self.nextScene(-1); return nil  // ←
-            case 53:                                   // esc
-                if self.toolbarVisible && self.openPopover == nil {
-                    self.lastActivity = .distantPast
-                    return nil
-                }
-                if self.isFullScreen && self.openPopover == nil {
-                    self.exitFullScreen()
-                    return nil
-                }
-                return event
-            default: break
-            }
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "f": self.toggleFullScreen(); return nil
-            case "s", "h", "t": self.toggleToolbar(); return nil
-            case "l": self.chooseLogo(); return nil
-            case "a": self.settings.autoCycle.toggle(); return nil
-            case "g": self.settings.showLogo.toggle(); return nil
-            case "d": self.toggleControlsDetached(); return nil
-            case "r": self.toggleRecording(); return nil
-            default: return event
-            }
+            // The table is KeyBindings (DropocalypseCore).
+            guard let action = KeyBindings.action(keyCode: event.keyCode,
+                                                  characters: event.charactersIgnoringModifiers) else { return event }
+            guard self.run(action) else { return event }
+            Log.input.debug("key \(event.keyCode) -> \(String(describing: action), privacy: .public)")
+            return nil
         }
+    }
+
+    /// Runs a keyboard shortcut. Returns false when the key should go on to the window as usual.
+    private func run(_ action: KeyAction) -> Bool {
+        switch action {
+        case .nextStyle: nextScene(1)
+        case .previousStyle: nextScene(-1)
+        case .escape:
+            if toolbarVisible && openPopover == nil {
+                lastActivity = .distantPast
+            } else if isFullScreen && openPopover == nil {
+                exitFullScreen()
+            } else {
+                return false
+            }
+        case .toggleFullScreen: toggleFullScreen()
+        case .toggleToolbar: toggleToolbar()
+        case .chooseLogo: chooseLogo()
+        case .toggleAutoCycle: settings.autoCycle.toggle()
+        case .toggleLogo: settings.showLogo.toggle()
+        case .toggleDetach: toggleControlsDetached()
+        case .toggleRecording: toggleRecording()
+        }
+        return true
     }
 }
 
