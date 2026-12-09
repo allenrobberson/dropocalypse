@@ -47,6 +47,7 @@ Sources/Dropocalypse/
   Audio/ProcessTap.swift      Core Audio process tap: listen to one app or all Mac audio (14.2+)
   Audio/AudioAnalysis.swift   real-time filters, envelopes, auto-gain, beat detection
   Recorder.swift              MP4 recording (AVAssetWriter, H.264 + AAC)
+  Log.swift                   logging through os.Logger (Console.app)
   UpdateChecker.swift         update check, download, verify and one-click install
   Render/Renderer.swift       Metal pipeline: feedback warp → shapes → composite + logo
   Render/ShaderSource.swift   all Metal shaders
@@ -58,14 +59,23 @@ Sources/Dropocalypse/
   PhoneRemote.swift           phone remote: QR code, pairing, the options the phone can change
 
 windows/
-  src/audio.cpp               WASAPI capture (mic, line-in, system-audio loopback) + the same DSP
+  src/audio.cpp               WASAPI capture (mic, line-in, system-audio loopback)
   src/renderer.cpp            Direct3D 11 pipeline, styles, logo physics
-  src/scenes.h                the 31 styles (Windows copy)
   src/shaders.h               HLSL port of the Metal shaders
   src/logo.cpp                logo loading (PNG, JPG, …)
   src/recorder.cpp            MP4 recording (Media Foundation, H.264 + AAC)
   src/main.cpp                windows, swap chains, toolbar, detached controls, updater, settings
   app.manifest                "asInvoker": runs without admin rights
+
+shared/core/                  platform-free C++ used by the Windows and Linux apps
+  audio_analysis.cpp          real-time filters, envelopes, auto-gain, beat detection
+  audio_tuning.h              every audio tuning number (Mac copy: DropocalypseCore/AudioTuning.swift)
+  key_bindings.h              keyboard shortcuts and the Keys help (Mac: DropocalypseCore/KeyBindings.swift)
+  log.cpp                     logging to stderr, the debugger and dropocalypse.log
+  scenes.h                    the 31 styles
+  core_logic.h                update, auto-cycle and layout rules
+  logo_layers.h               splits a logo into shapes, layer motion, Kinetic Text rows
+  tests/                      unit tests (run by ctest on Windows and in the Linux CI job)
 
 shared/remote/                phone remote, compiled by all three apps
   remote_server.cpp           local-network web server + WebSocket, pairing, uploads
@@ -73,7 +83,7 @@ shared/remote/                phone remote, compiled by all three apps
   page.html                   the phone page (embedded by scripts/make-remote-assets.py)
 
 linux/
-  src/audio.cpp               PulseAudio / PipeWire capture (outputs and inputs) + the same DSP
+  src/audio.cpp               PulseAudio / PipeWire capture (outputs and inputs)
   src/renderer.cpp            OpenGL 3.3 pipeline (shared style code from windows/src/renderer.cpp)
   src/shaders.h               GLSL port of the shaders
   src/recorder.cpp            MP4 recording through ffmpeg
@@ -82,3 +92,10 @@ linux/
 ```
 
 See also [[How It Works]] and [[Adding a Style]].
+
+## Logs for debugging
+
+- **Mac:** Console.app, filter on `dropocalypse`, or `log stream --predicate 'subsystem == "io.github.allenrobberson.dropocalypse"' --level debug`.
+- **Windows:** `dropocalypse.log` next to `settings.ini` in the app's data folder (the last run only). Lines also go to the debugger (DebugView or Visual Studio).
+- **Linux:** `~/.config/dropocalypse/dropocalypse.log` (the last run only), and stderr when started from a terminal.
+- Set the environment variable `DROPOCALYPSE_LOG=debug` on Windows and Linux to add debug lines (style changes, shortcuts).

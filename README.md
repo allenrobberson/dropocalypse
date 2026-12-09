@@ -615,6 +615,7 @@ Sources/Dropocalypse/
   Audio/ProcessTap.swift      Core Audio process tap: listen to one app or all Mac audio (14.2+)
   Audio/AudioAnalysis.swift   real-time filters, envelopes, auto-gain, beat detection
   Recorder.swift              MP4 recording (AVAssetWriter, H.264 + AAC)
+  Log.swift                   logging through os.Logger (Console.app)
   UpdateChecker.swift         update check, download, verify and one-click install
   Render/Renderer.swift       Metal pipeline: feedback warp → shapes → composite + logo
   Render/ShaderSource.swift   all Metal shaders
@@ -624,15 +625,15 @@ Sources/Dropocalypse/
   Render/LogoMotion.swift     spring physics for pulse, squash, bounce, slide, wobble
 Sources/DropocalypseCore/
   LogoLayers.swift            splits a logo into shapes, layer motion, Kinetic Text rows
+  AudioTuning.swift           every audio tuning number (same values as shared/core/audio_tuning.h)
+  KeyBindings.swift           keyboard shortcuts
   Render/Milkdrop.swift       MilkDrop presets through projectM (loaded at run time)
   Views/                      SwiftUI window, auto-hiding toolbar, detached controls
   PhoneRemote.swift           phone remote: QR code, pairing, the options the phone can change
 
 windows/
-  src/audio.cpp               WASAPI capture (mic, line-in, system-audio loopback) + the same DSP
+  src/audio.cpp               WASAPI capture (mic, line-in, system-audio loopback)
   src/renderer.cpp            Direct3D 11 pipeline, styles, logo physics
-  src/scenes.h                the 31 styles (shared by Windows and Linux)
-  src/logo_layers.h           splits a logo into shapes, layer motion, Kinetic Text rows
   src/milkdrop.h              MilkDrop preset list, bundled presets, projectM loader
   src/milkdrop_host.cpp       plays a preset through projectM (OpenGL) into Direct3D
   src/shaders.h               HLSL port of the Metal shaders
@@ -641,13 +642,23 @@ windows/
   src/main.cpp                windows, swap chains, toolbar, detached controls, updater, settings
   app.manifest                "asInvoker": runs without admin rights
 
+shared/core/                  platform-free C++ used by the Windows and Linux apps
+  audio_analysis.cpp          real-time filters, envelopes, auto-gain, beat detection
+  audio_tuning.h              every audio tuning number (Mac copy: DropocalypseCore/AudioTuning.swift)
+  key_bindings.h              keyboard shortcuts and the Keys help (Mac: DropocalypseCore/KeyBindings.swift)
+  log.cpp                     logging to stderr, the debugger and dropocalypse.log
+  scenes.h                    the 31 styles
+  core_logic.h                update, auto-cycle and layout rules
+  logo_layers.h               splits a logo into shapes, layer motion, Kinetic Text rows
+  tests/                      unit tests (run by ctest on Windows and in the Linux CI job)
+
 shared/remote/                phone remote, compiled by all three apps
   remote_server.cpp           local-network web server + WebSocket, pairing, uploads
   schema.json                 the one description of every option on the phone
   page.html                   the phone page (embedded by scripts/make-remote-assets.py)
 
 linux/
-  src/audio.cpp               PulseAudio / PipeWire capture (outputs and inputs) + the same DSP
+  src/audio.cpp               PulseAudio / PipeWire capture (outputs and inputs)
   src/renderer.cpp            OpenGL 3.3 pipeline (shared style code from windows/src/renderer.cpp)
   src/shaders.h               GLSL port of the shaders
   src/milkdrop_host.cpp       plays a preset through projectM in a shared OpenGL context
