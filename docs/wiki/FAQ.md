@@ -1,7 +1,7 @@
 # FAQ
 
 **Is it really free?**
-Yes. No account, no ads, no tracking, no watermark, no paid tier. It's MIT licensed, so you can use it anywhere, including paid gigs and commercial streams. [Sponsorships](Support-the-Project) are optional.
+Yes. No account, no ads, no tracking, no watermark, no paid tier. You can use it anywhere, including paid gigs, venues and commercial streams. What you can't do without permission is sell Dropocalypse itself or build it into a paid product (see the [license](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE)). [Sponsorships](Support-the-Project) are optional.
 
 **Does it record or upload my audio?**
 It never uploads anything. Audio is analyzed live on your computer and thrown away, unless you press **Record**, which saves an MP4 to a folder on your own computer. The only thing Dropocalypse ever connects to is GitHub: once a day to see whether a newer version is out, and to download an update when you click **Update now**. That request sends nothing about you or your audio, and you can turn it off in the **Updates** menu (**Check for updates automatically**).

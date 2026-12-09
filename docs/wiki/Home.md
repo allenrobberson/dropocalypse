@@ -4,7 +4,7 @@
 
 Make your logo dance to the beat. **Free music visualizer** for DJs, streamers & venues. Record clips for **TikTok, Reels & YouTube**. Mac, Windows & Linux.
 
-Dropocalypse is a free, open-source, Winamp / MilkDrop-style music visualizer for **Mac, Windows and Linux** that makes **your logo dance to the bass**. Play music and the visuals swirl, zoom and pulse while your logo pulses, squashes and stretches, bounces, slides and wobbles on every kick drum.
+Dropocalypse is a free Winamp / MilkDrop-style music visualizer for **Mac, Windows and Linux** that makes **your logo dance to the bass**. Play music and the visuals swirl, zoom and pulse while your logo pulses, squashes and stretches, bounces, slides and wobbles on every kick drum.
 
 **[⬇️ Download the latest version](https://github.com/allenrobberson/dropocalypse/releases/latest)** · [🪟 Microsoft Store](https://apps.microsoft.com/detail/9N1TJ9D5R5C8) · [📖 Printable PDF guide](https://github.com/allenrobberson/dropocalypse/releases/latest/download/Dropocalypse-User-Guide.pdf) · [💬 Discussions](https://github.com/allenrobberson/dropocalypse/discussions) · [❤️ Sponsor](https://github.com/sponsors/allenrobberson)
 
@@ -19,7 +19,7 @@ Dropocalypse is a free, open-source, Winamp / MilkDrop-style music visualizer fo
 | 🔴 **Record clips** | Save the visuals and the music as an MP4 (720p, 1080p or 4K) for TikTok, Reels and YouTube, in landscape or a vertical 9:16 frame. See [[Controls and Settings]]. |
 | 📱 **Phone remote** | Scan a QR code and run the show from your phone's browser, no app needed: styles, logos (add one straight from your photos, with one-tap background removal), motion, audio and look. See [[Phone Remote]]. |
 | 🖥 **Built for shows** | Edge-to-edge full screen, an auto-hiding toolbar, and auto-cycle through the styles you pick. See [[Live Shows and TVs]]. |
-| 💸 **Free forever** | No account, no ads, no tracking, no watermark. MIT licensed. The Windows version is portable and needs no admin rights, or [get it from the Microsoft Store](https://apps.microsoft.com/detail/9N1TJ9D5R5C8). |
+| 💸 **Free forever** | No account, no ads, no tracking, no watermark. Free to use at paid gigs too. The Windows version is portable and needs no admin rights, or [get it from the Microsoft Store](https://apps.microsoft.com/detail/9N1TJ9D5R5C8). |
 
 ## Start here
 

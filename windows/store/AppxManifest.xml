@@ -19,7 +19,7 @@
     <DisplayName>Dropocalypse</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <Description>Free, open-source music visualizer that makes your logo dance to the beat.</Description>
+    <Description>Free music visualizer that makes your logo dance to the beat.</Description>
   </Properties>
 
   <Dependencies>

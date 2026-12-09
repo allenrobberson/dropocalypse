@@ -248,9 +248,9 @@ def cover_page(canvas, doc):
                              if FONT == "Guide" else f"Version {VERSION}  -  {VERSION_DATE}")
     canvas.setFont(FONT, 10)
     canvas.setFillColor(colors.HexColor("#B9B3C9"))
-    canvas.drawCentredString(w / 2, 0.75 * inch, "Free and open source  ·  github.com/allenrobberson/dropocalypse"
+    canvas.drawCentredString(w / 2, 0.75 * inch, "Free  ·  github.com/allenrobberson/dropocalypse"
                              if FONT == "Guide" else
-                             "Free and open source  -  github.com/allenrobberson/dropocalypse")
+                             "Free  -  github.com/allenrobberson/dropocalypse")
     canvas.restoreState()
 
 
@@ -388,7 +388,7 @@ def build():
     toc.setStyle(TableStyle(ts))
     s.append(toc)
     s.append(Spacer(1, 10))
-    s.append(P("Dropocalypse is a free, open-source music visualizer for Mac, Windows and Linux in the spirit of "
+    s.append(P("Dropocalypse is a free music visualizer for Mac, Windows and Linux in the spirit of "
                "Winamp and MilkDrop. It listens to music and turns it into swirling, zooming, pulsing visuals, "
                "while your logo sits on top and pulses, squashes, bounces, slides and wobbles to the bass.", body))
     s.append(Spacer(1, 12))
@@ -938,9 +938,10 @@ def build():
     s.append(Spacer(1, 14))
     s.append(KeepTogether([
         sub("About"),
-        P("Dropocalypse is free and open-source software under the MIT License: free to use, modify and share, "
-          "including commercially. The full source code, the latest downloads and the online version of this "
-          "guide are at <b>github.com/allenrobberson/dropocalypse</b>.", body),
+        P("Dropocalypse is free to use, change and share, including at paid gigs, venues and streams. Selling it, "
+          "or putting it in a paid product, needs permission (see the LICENSE file). The full source code, the "
+          "latest downloads and the online version of this guide are at "
+          "<b>github.com/allenrobberson/dropocalypse</b>.", body),
         P("Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The built-in styles are original code; MilkDrop "
           "presets play through projectM (LGPL) and belong to their authors.", small),
         sub("Questions, ideas and bug reports"),

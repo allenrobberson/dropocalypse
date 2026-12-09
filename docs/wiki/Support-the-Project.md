@@ -18,4 +18,4 @@ Sponsorships go to the developer and keep the project going. They cover the year
 
 ## License
 
-[MIT](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE): free to use, modify and share, including commercially. Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp; all visuals are original code.
+[License](https://github.com/allenrobberson/dropocalypse/blob/main/LICENSE): free to use, change and share, including at paid gigs, venues and streams; not for resale or for paid products without permission. Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp; all visuals are original code.

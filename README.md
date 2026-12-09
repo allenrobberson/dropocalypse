@@ -90,7 +90,7 @@
 
 <p align="center"><sub>All 31 styles, logo layers and the 9 built-in MilkDrop presets. All recorded in the Mac app with real music playing (Main Stage is rendered from the same drawing code). The first 26 use the app icon as the logo; the newer ones use a wordmark split into logo layers (Explode), so its letters fly apart on the beat. Want phone-shaped video? There's also a <a href="docs/media/styles/portrait-frame.jpg">9:16 portrait frame</a>.</sub></p>
 
-A free, open-source, Winamp / MilkDrop-style music visualizer for **Mac, Windows and Linux** that **makes your logo dance to the bass**.
+A free Winamp / MilkDrop-style music visualizer, with public source code, for **Mac, Windows and Linux** that **makes your logo dance to the bass**.
 
 Play music and the visuals swirl, zoom and pulse. It listens straight to what your computer is playing (Spotify, Apple Music, YouTube, DJ software: no mic needed), or through a microphone or line-in. Your logo sits on top and **pulses, squashes and stretches, bounces, slides and wobbles** on every kick drum.
 
@@ -113,7 +113,7 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
   <a href="https://github.com/sponsors/allenrobberson"><img src="https://img.shields.io/badge/Sponsor-Support%20Dropocalypse-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor Dropocalypse on GitHub"></a>
 </p>
 <p align="center">
-  <b>💖 Dropocalypse is free and open source. If it makes your shows, streams or parties better, please <a href="https://github.com/sponsors/allenrobberson">become a sponsor</a>.</b><br>
+  <b>💖 Dropocalypse is free. If it makes your shows, streams or parties better, please <a href="https://github.com/sponsors/allenrobberson">become a sponsor</a>.</b><br>
   Sponsorships keep the project going: they cover the yearly Apple Developer membership that lets Mac downloads open without a security warning, and the time that goes into new styles and features.
 </p>
 
@@ -691,6 +691,6 @@ Dropocalypse is free and always will be. If it livens up your shows or streams, 
 
 ## License
 
-[MIT](LICENSE): free to use, modify and share, including commercially.
+Free to use, change and share, including at paid gigs, venues and streams. You may not sell it or put it in a paid product without permission. See [LICENSE](LICENSE): the PolyForm Noncommercial License 1.0.0 with an extra permission for shows. Versions 1.9.0 and earlier were released under the MIT License.
 
 Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 31 built-in styles are original code. The MilkDrop styles play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1), shipped as a separate library beside the app that you can replace with your own build; the 9 bundled presets belong to their authors, listed in [milkdrop/CREDITS.md](milkdrop/CREDITS.md). No Shadertoy shaders are bundled. The Windows and Linux toolbars use [Dear ImGui](https://github.com/ocornut/imgui) (MIT); the Linux version also uses [GLFW](https://www.glfw.org) (zlib) and [stb](https://github.com/nothings/stb).

@@ -2,7 +2,7 @@
 
 _Last updated: November 17, 2026_
 
-Dropocalypse is a free, open-source music visualizer for Mac, Windows and Linux. It is made to keep what you do private.
+Dropocalypse is a free music visualizer for Mac, Windows and Linux. It is made to keep what you do private.
 
 ## Your audio
 

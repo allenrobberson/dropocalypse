@@ -46,8 +46,8 @@ FEATURES
 PRIVATE BY DESIGN
 Audio is analyzed live on your PC and never sent anywhere; it's only saved when you press Record, and only to your own computer. No accounts, no ads, no tracking.
 
-FREE AND OPEN SOURCE
-Dropocalypse is free and open source under the MIT license. Source code, guide and community: github.com/allenrobberson/dropocalypse
+FREE, WITH PUBLIC SOURCE CODE
+Dropocalypse is free to use, including at paid gigs, venues and streams, and its source code is public. Source code, guide and community: github.com/allenrobberson/dropocalypse
 
 Note: Dropocalypse shows rapidly changing, flashing visuals. Viewer discretion is advised for people with photosensitive epilepsy.
 
@@ -61,7 +61,7 @@ New in 1.8.1 to 1.8.3: faster, smoother visuals and more reliable audio and reco
 - Listens to any audio playing on your PC
 - Two-screen mode for live shows
 - Record MP4 videos with sound
-- Free and open source
+- Free, with public source code
 
 ## Search terms (up to 7)
 visualizer, winamp, milkdrop, music visualizer, dj, logo, equalizer

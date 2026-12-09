@@ -19,7 +19,7 @@ BEGIN
             VALUE "FileDescription", "Dropocalypse - bass-reactive logo visualizer"
             VALUE "FileVersion", APP_VERSION_STR
             VALUE "InternalName", "Dropocalypse"
-            VALUE "LegalCopyright", "MIT License - github.com/allenrobberson/dropocalypse"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Allen Robberson - free, not for resale - github.com/allenrobberson/dropocalypse"
             VALUE "OriginalFilename", "Dropocalypse.exe"
             VALUE "ProductName", "Dropocalypse"
             VALUE "ProductVersion", APP_VERSION_STR
