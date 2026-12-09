@@ -5,8 +5,8 @@ import SwiftUI
 final class AppSettings: ObservableObject {
     // Audio
     @AppStorage("inputDeviceUID") var inputDeviceUID: String = ""
-    @AppStorage("sensitivity") var sensitivity: Double = 1.0
-    @AppStorage("beatThreshold") var beatThreshold: Double = 1.35
+    @AppStorage("sensitivity") var sensitivity: Double = AudioTuning.defaultSensitivity
+    @AppStorage("beatThreshold") var beatThreshold: Double = AudioTuning.defaultBeatThreshold
 
     // Scenes
     @AppStorage("sceneIndex") var sceneIndex: Int = 0

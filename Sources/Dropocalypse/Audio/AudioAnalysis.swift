@@ -1,3 +1,4 @@
+import DropocalypseCore
 import DropoRemote
 import Foundation
 
@@ -7,7 +8,7 @@ import Foundation
 /// takes a lock or allocates. Word-sized loads/stores are atomic on Apple hardware, and the
 /// visualizer tolerates reading a value that is one audio block old.
 final class AudioAnalysis: @unchecked Sendable {
-    static let ringSize = 4096 // must be a power of two
+    static let ringSize = AudioTuning.ringSize // must be a power of two
     private static let ringMask = ringSize - 1
 
     // Raw mono samples for waveform + spectrum drawing.
@@ -35,7 +36,8 @@ final class AudioAnalysis: @unchecked Sendable {
         beatCounter.initialize(to: 0)
         settings = .allocate(capacity: S.allCases.count)
         settings.initialize(repeating: 1, count: S.allCases.count)
-        settings[S.beatThreshold.rawValue] = 1.35
+        settings[S.sensitivity.rawValue] = Float(AudioTuning.defaultSensitivity)
+        settings[S.beatThreshold.rawValue] = Float(AudioTuning.defaultBeatThreshold)
     }
 
     deinit {
@@ -47,7 +49,7 @@ final class AudioAnalysis: @unchecked Sendable {
 
     var sensitivity: Float {
         get { settings[S.sensitivity.rawValue] }
-        set { settings[S.sensitivity.rawValue] = max(0.05, newValue) }
+        set { settings[S.sensitivity.rawValue] = max(AudioTuning.minSensitivity, newValue) }
     }
 
     /// How far above its recent average the bass must jump to count as a beat (1.1 – 2.0).
@@ -141,7 +143,7 @@ struct Biquad {
     private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
     private var z1: Float = 0, z2: Float = 0
 
-    static func lowPass(cutoff: Double, sampleRate: Double, q: Double = 0.7071) -> Biquad {
+    static func lowPass(cutoff: Double, sampleRate: Double, q: Double = AudioTuning.filterQ) -> Biquad {
         var f = Biquad()
         let w0 = 2 * Double.pi * cutoff / sampleRate
         let alpha = sin(w0) / (2 * q)
@@ -190,7 +192,7 @@ struct EnvelopeFollower {
 
 /// Slow automatic gain control so quiet rooms and loud line-ins both drive the full range.
 struct AutoGain {
-    private var peak: Float = 0.02
+    private var peak: Float = AudioTuning.autoGainInitialPeak
     private let decay: Float
 
     init(halfLifeSeconds: Double, sampleRate: Double) {
@@ -230,19 +232,20 @@ struct FeatureExtractor {
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
-        bassLP1 = .lowPass(cutoff: 140, sampleRate: sampleRate)
-        bassLP2 = .lowPass(cutoff: 140, sampleRate: sampleRate)
-        midLP1 = .lowPass(cutoff: 2500, sampleRate: sampleRate)
-        midLP2 = .lowPass(cutoff: 2500, sampleRate: sampleRate)
-        bassEnv = EnvelopeFollower(attackMs: 1, releaseMs: 110, sampleRate: sampleRate)
-        midEnv = EnvelopeFollower(attackMs: 1, releaseMs: 90, sampleRate: sampleRate)
-        trebleEnv = EnvelopeFollower(attackMs: 0.5, releaseMs: 70, sampleRate: sampleRate)
-        levelEnv = EnvelopeFollower(attackMs: 2, releaseMs: 200, sampleRate: sampleRate)
-        bassAGC = AutoGain(halfLifeSeconds: 3, sampleRate: sampleRate)
-        midAGC = AutoGain(halfLifeSeconds: 3, sampleRate: sampleRate)
-        trebleAGC = AutoGain(halfLifeSeconds: 3, sampleRate: sampleRate)
-        averageCoef = Float(1 - exp(-1 / (0.6 * sampleRate))) // ~0.6 s running average
-        refractorySamples = Int(0.14 * sampleRate)             // max ~7 beats/sec
+        typealias T = AudioTuning
+        bassLP1 = .lowPass(cutoff: T.bassCutoffHz, sampleRate: sampleRate)
+        bassLP2 = .lowPass(cutoff: T.bassCutoffHz, sampleRate: sampleRate)
+        midLP1 = .lowPass(cutoff: T.midCutoffHz, sampleRate: sampleRate)
+        midLP2 = .lowPass(cutoff: T.midCutoffHz, sampleRate: sampleRate)
+        bassEnv = EnvelopeFollower(attackMs: T.bassAttackMs, releaseMs: T.bassReleaseMs, sampleRate: sampleRate)
+        midEnv = EnvelopeFollower(attackMs: T.midAttackMs, releaseMs: T.midReleaseMs, sampleRate: sampleRate)
+        trebleEnv = EnvelopeFollower(attackMs: T.trebleAttackMs, releaseMs: T.trebleReleaseMs, sampleRate: sampleRate)
+        levelEnv = EnvelopeFollower(attackMs: T.levelAttackMs, releaseMs: T.levelReleaseMs, sampleRate: sampleRate)
+        bassAGC = AutoGain(halfLifeSeconds: T.autoGainHalfLifeSeconds, sampleRate: sampleRate)
+        midAGC = AutoGain(halfLifeSeconds: T.autoGainHalfLifeSeconds, sampleRate: sampleRate)
+        trebleAGC = AutoGain(halfLifeSeconds: T.autoGainHalfLifeSeconds, sampleRate: sampleRate)
+        averageCoef = Float(1 - exp(-1 / (T.beatAverageSeconds * sampleRate))) // running bass average
+        refractorySamples = Int(T.beatRefractorySeconds * sampleRate)            // max ~7 beats/sec
         samplesSinceBeat = refractorySamples
     }
 
@@ -252,7 +255,7 @@ struct FeatureExtractor {
         out.push(samples: samples, count: count)
 
         let sens = out.sensitivity
-        let floor = 0.004 / sens // noise floor: below this, things stay calm
+        let floor = AudioTuning.noiseFloor / sens // noise floor: below this, things stay calm
         var b: Float = 0, m: Float = 0, t: Float = 0, l: Float = 0
 
         for i in 0..<count {
@@ -278,11 +281,11 @@ struct FeatureExtractor {
         midLP1.flushDenormals(); midLP2.flushDenormals()
 
         let bn = bassAGC.value(for: b, floor: floor)
-        let mn = midAGC.value(for: m, floor: floor * 0.6)
-        let tn = trebleAGC.value(for: t, floor: floor * 0.4)
+        let mn = midAGC.value(for: m, floor: floor * AudioTuning.midFloorScale)
+        let tn = trebleAGC.value(for: t, floor: floor * AudioTuning.trebleFloorScale)
 
         out.publish(bass: b, bassNorm: bn, mid: m, midNorm: mn, treble: t, trebleNorm: tn,
-                    level: min(1, l * 2))
+                    level: min(1, l * AudioTuning.levelGain))
 
         // Onset detection: bass jumps well above its recent average and is still rising.
         samplesSinceBeat += count
@@ -291,7 +294,8 @@ struct FeatureExtractor {
            b > floor,
            b > bassAverage * threshold,
            b > lastBass {
-            let strength = min(1, max(0.25, (b / max(bassAverage, 1e-6) - 1) / 1.5))
+            let strength = min(1, max(AudioTuning.beatStrengthMin,
+                                     (b / max(bassAverage, 1e-6) - 1) / AudioTuning.beatStrengthRange))
             out.publishBeat(strength: strength)
             samplesSinceBeat = 0
         }

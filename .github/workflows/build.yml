@@ -41,6 +41,7 @@ jobs:
           python3 scripts/make-milkdrop-bundle.py --check
           python3 scripts/make-remote-assets.py --check
           python3 scripts/check-remote-schema.py
+          python3 scripts/check-tuning.py
 
       - name: Build projectM (MilkDrop engine)
         run: scripts/build-projectm.sh build/projectm

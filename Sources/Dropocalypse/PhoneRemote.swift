@@ -276,8 +276,10 @@ final class PhoneRemote: ObservableObject {
                audioSources().contains(where: { $0["key"] == key }) {
                 settings.inputDeviceUID = key
             }
-        case "audio.sensitivity": settings.sensitivity = clamp(0.2, 4)
-        case "audio.beatThreshold": settings.beatThreshold = clamp(1.1, 2.2)
+        case "audio.sensitivity":
+            settings.sensitivity = clamp(AudioTuning.sensitivityRange.lowerBound, AudioTuning.sensitivityRange.upperBound)
+        case "audio.beatThreshold":
+            settings.beatThreshold = clamp(AudioTuning.beatThresholdRange.lowerBound, AudioTuning.beatThresholdRange.upperBound)
         case "look.beatFlash": settings.beatFlash = clamp(0, 1)
         case "look.brightness": settings.brightness = clamp(0.4, 1.6)
         case "look.portrait": if !model.isRecording { settings.pictureOrientation = on ? 1 : 0 }
