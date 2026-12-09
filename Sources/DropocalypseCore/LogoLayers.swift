@@ -1,6 +1,6 @@
 import Foundation
 
-// Splits a logo into layers and moves them. Same rules as windows/src/logo_layers.h.
+// Splits a logo into layers and moves them. Same rules as shared/core/logo_layers.h.
 //
 // Every piece of the logo that doesn't touch another piece (each letter, icon or shape) becomes
 // its own layer. Specks are folded into the nearest layer, and a logo with very many pieces keeps

@@ -139,8 +139,8 @@ struct AppSettings {
     CornerLogoInfo corners[kCornerCount];   // venue / sponsor logos in the corners
     bool cornersEnabled = false;            // the "Corner logos" checkbox: shows them and their settings
     std::string audioSource = "loop:"; // default: what the PC is playing
-    float sensitivity = 1.0f;
-    float beatThreshold = 1.35f;
+    float sensitivity = audio_tuning::kDefaultSensitivity;
+    float beatThreshold = audio_tuning::kDefaultBeatThreshold;
     std::vector<OverlayItemInfo> items; // logos and text, left to right (top to bottom in portrait)
     bool checkForUpdates = true;      // ask GitHub for a newer version once a day
     long long lastUpdateCheck = 0;    // unix time of the last successful check
@@ -257,8 +257,8 @@ static bool loadSettings(const std::wstring& path, AppSettings& s) {
     num("layerScatter", r.layers.scatter, 0, 100);
     num("beatFlash", r.beatFlash, 0, 1);
     num("brightness", r.brightness, 0.4f, 1.6f);
-    num("sensitivity", s.sensitivity, 0.2f, 4);
-    num("beatThreshold", s.beatThreshold, 1.1f, 2.2f);
+    num("sensitivity", s.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax);
+    num("beatThreshold", s.beatThreshold, audio_tuning::kBeatThresholdSliderMin, audio_tuning::kBeatThresholdSliderMax);
     if (kv.count("audioSource")) s.audioSource = kv["audioSource"];
     flag("checkForUpdates", s.checkForUpdates);
     if (kv.count("lastUpdateCheck")) s.lastUpdateCheck = std::atoll(kv["lastUpdateCheck"].c_str());
@@ -1890,8 +1890,9 @@ static void remoteSet(const std::string& id, const FlatJson& m) {
         {"layers.explode", &r.layers.explode, 0, 100}, {"layers.bands", &r.layers.bands, 0, 100},
         {"layers.scatter", &r.layers.scatter, 0, 100},
         {"logo.size", &r.logoSize, 0.08f, 2.4f},   {"logo.glow", &r.glow, 0, 1.5f},
-        {"logo.tint", &r.logoTint, 0, 1},          {"audio.sensitivity", &g.settings.sensitivity, 0.2f, 4},
-        {"audio.beatThreshold", &g.settings.beatThreshold, 1.1f, 2.2f},
+        {"logo.tint", &r.logoTint, 0, 1},
+        {"audio.sensitivity", &g.settings.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax},
+        {"audio.beatThreshold", &g.settings.beatThreshold, audio_tuning::kBeatThresholdSliderMin, audio_tuning::kBeatThresholdSliderMax},
         {"look.beatFlash", &r.beatFlash, 0, 1},    {"look.brightness", &r.brightness, 0.4f, 1.6f},
     };
     for (const auto& s : sliders)
@@ -2462,8 +2463,9 @@ static void audioPanelBody() {
     ImGui::SameLine();
     if (ui3d::button("Restart audio")) startAudio();
     ui3d::beginWell();
-    slider("Sensitivity", &g.settings.sensitivity, 0.2f, 4.0f);
-    slider("Beat threshold", &g.settings.beatThreshold, 1.1f, 2.2f, "%.2fx");
+    slider("Sensitivity", &g.settings.sensitivity, audio_tuning::kSensitivitySliderMin, audio_tuning::kSensitivitySliderMax);
+    slider("Beat threshold", &g.settings.beatThreshold, audio_tuning::kBeatThresholdSliderMin,
+           audio_tuning::kBeatThresholdSliderMax, "%.2fx");
     ui3d::endWell();
     ImGui::TextDisabled("%s", narrow(g.audio.status()).c_str());
 }

@@ -660,7 +660,7 @@ milkdrop/                     the 9 bundled presets, their texture, credits and 
 
 ### Adding a style
 
-Add a `VisualScene(...)` entry to `VisualScene.builtIn` in `Scenes.swift` (Mac) and the matching entry in `windows/src/scenes.h`, which the Windows and Linux versions share. Each style is a handful of numbers: zoom, rotation, warp, trail decay, mirror and kaleidoscope settings, wave style and colors. Pull requests with new styles are very welcome.
+Add a `VisualScene(...)` entry to `VisualScene.builtIn` in `Scenes.swift` (Mac) and the matching entry in `shared/core/scenes.h`, which the Windows and Linux versions share. Each style is a handful of numbers: zoom, rotation, warp, trail decay, mirror and kaleidoscope settings, wave style and colors. Pull requests with new styles are very welcome.
 
 ## Roadmap
 
