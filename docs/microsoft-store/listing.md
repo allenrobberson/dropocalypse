@@ -64,7 +64,9 @@ New in 1.8.1 to 1.8.3: faster, smoother visuals and more reliable audio and reco
 - Free, with public source code
 
 ## Search terms (up to 7)
-visualizer, winamp, milkdrop, music visualizer, dj, logo, equalizer
+visualizer, audio visualizer, music visualizer, live visuals, dj, logo, equalizer
+
+Never use another product's name as a search term (for example Winamp or MilkDrop). Store policy 10.1.3 bans titles you don't publish, and 1.9.2 failed certification for "winamp" on 2026-12-10. Mentioning them in the description is fine.
 
 ## Screenshots
 Use the same 2560×1600 images as the Mac App Store (`docs/app-store/screenshots/`); the Store accepts 1366×768 or larger.
