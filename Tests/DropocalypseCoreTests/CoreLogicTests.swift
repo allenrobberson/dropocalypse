@@ -341,4 +341,25 @@ final class CoreLogicTests: XCTestCase {
         let wide = KineticText.layout(time: 0, aspect: 1, itemAspect: 40, beatCount: 0, pulse: 0, bass: 0)
         XCTAssertLessThanOrEqual(wide[0].hx, 0.9 + 1e-5)
     }
+
+    func testTunnelMotionIgnoresBassAndKicksOnTransients() {
+        var quiet = TunnelMotion()
+        for _ in 0..<120 { quiet.update(dt: 1.0 / 60, mid: 0, treble: 0) }
+        XCTAssertGreaterThan(quiet.travel, 0.4)
+        XCTAssertGreaterThan(quiet.twist, 0.2)
+        XCTAssertEqual(quiet.hits, 0)
+
+        var busy = TunnelMotion()
+        for _ in 0..<120 { busy.update(dt: 1.0 / 60, mid: 0.8, treble: 0.8) }
+        XCTAssertGreaterThan(busy.travel, quiet.travel * 1.5)
+
+        var snare = TunnelMotion()
+        for _ in 0..<60 { snare.update(dt: 1.0 / 60, mid: 0.1, treble: 0.1) }
+        snare.update(dt: 1.0 / 60, mid: 0.9, treble: 0.9)
+        XCTAssertEqual(snare.hits, 1)
+        XCTAssertGreaterThan(snare.hit, 0.9)
+        for _ in 0..<30 { snare.update(dt: 1.0 / 60, mid: 0.9, treble: 0.9) }
+        XCTAssertEqual(snare.hits, 1)
+        XCTAssertLessThan(snare.hit, 0.2)
+    }
 }

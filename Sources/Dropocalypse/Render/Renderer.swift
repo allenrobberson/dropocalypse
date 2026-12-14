@@ -17,6 +17,8 @@ private struct WarpUniforms {
     var generative: Float = 0
     var rotSin: Float = 0, hueSin: Float = 0
     var chrome: Float = 0, chromeHue: Float = 0
+    var tunnel: Float = 0, tunnelTravel: Float = 0, tunnelTwist: Float = 0, tunnelHit: Float = 0
+    var tunnelColor: Float = 0
 }
 
 private struct PresentUniforms {
@@ -174,6 +176,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var lastFlashBeat = 0
     private var glitchPulse: Float = 0
     private var lastGlitchBeat = 0
+    private var tunnelMotion = TunnelMotion()
 
     /// Each item split into its separate shapes (LogoLayers.swift), one texture per shape.
     private final class ItemLayers {
@@ -546,6 +549,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             lastFlashBeat = audio.beatCount
         }
         flash *= pow(0.02, dt) // fast fade
+        // Contour Tunnel: mids, highs and transients only. Runs all the time so it never restarts.
+        tunnelMotion.update(dt: dt, mid: audio.mid, treble: audio.treble)
         if audio.beatCount != lastGlitchBeat {
             if lastGlitchBeat != 0 { glitchPulse = max(glitchPulse, min(audio.beatStrength, 1)) }
             lastGlitchBeat = audio.beatCount
@@ -676,6 +681,11 @@ final class Renderer: NSObject, MTKViewDelegate {
                 wu.generative = scene.generative
                 wu.chrome = scene.chrome
                 wu.chromeHue = scene.baseHue + t * scene.hueSpeed
+                wu.tunnel = scene.tunnel
+                wu.tunnelTravel = tunnelMotion.travel
+                wu.tunnelTwist = tunnelMotion.twist
+                wu.tunnelHit = tunnelMotion.hit
+                wu.tunnelColor = tunnelMotion.color
                 let hueShift = scene.hueShift * frames
                 wu.hueCos = cos(hueShift)
                 wu.hueSin = sin(hueShift)
@@ -760,7 +770,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         let glowAmount = Float(settings.glow)
         let logoTintAmount = Float(settings.logoTint)
         let glowOpacity = glowAmount * (0.35 + min(audio.bass, 1.2) * 0.9)
-        var presentU = PresentUniforms(flash: flash * Float(settings.beatFlash),
+        // The bass beat flash is left out of Contour Tunnel, which ignores the bass.
+        var presentU = PresentUniforms(flash: flash * Float(settings.beatFlash) * (1 - min(1, scene.tunnel)),
                                        vignette: scene.vignette,
                                        brightness: Float(settings.brightness), milkMix: milkMix,
                                        glitch: scene.glitch, glitchTime: fmod(t, 1000), glitchPulse: glitchPulse)
@@ -1039,6 +1050,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         s.plasma = mix(a.plasma, b.plasma)
         s.generative = mix(a.generative, b.generative)
         s.chrome = mix(a.chrome, b.chrome)
+        s.tunnel = mix(a.tunnel, b.tunnel)
         s.glitch = mix(a.glitch, b.glitch)
         s.vignette = mix(a.vignette, b.vignette)
         s.saturation = mix(a.saturation, b.saturation)

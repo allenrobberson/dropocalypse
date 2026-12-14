@@ -51,7 +51,7 @@ Sources/Dropocalypse/
   UpdateChecker.swift         update check, download, verify and one-click install
   Render/Renderer.swift       Metal pipeline: feedback warp → shapes → composite + logo
   Render/ShaderSource.swift   all Metal shaders
-  Render/Scenes.swift         the 31 built-in styles (add your own here!)
+  Render/Scenes.swift         the 32 built-in styles (add your own here!)
   Render/StyleFX.swift        particles, stars, lightning, ridges, rain for styles 11-20
   Render/WaveDrawer.swift     waveform / spectrum / dots geometry
   Render/LogoMotion.swift     spring physics for pulse, squash, bounce, slide, wobble
@@ -72,7 +72,7 @@ shared/core/                  platform-free C++ used by the Windows and Linux ap
   audio_tuning.h              every audio tuning number (Mac copy: DropocalypseCore/AudioTuning.swift)
   key_bindings.h              keyboard shortcuts and the Keys help (Mac: DropocalypseCore/KeyBindings.swift)
   log.cpp                     logging to stderr, the debugger and dropocalypse.log
-  scenes.h                    the 31 styles
+  scenes.h                    the 32 styles
   core_logic.h                update, auto-cycle and layout rules
   logo_layers.h               splits a logo into shapes, layer motion, Kinetic Text rows
   tests/                      unit tests (run by ctest on Windows and in the Linux CI job)

@@ -27,7 +27,7 @@ PERFECT FOR
 • Anyone who misses the classic Winamp visuals
 
 FEATURES
-• 31 visual styles, including Classic Tunnel, Spectrum Skyline, Liquid Plasma, Black Hole, Outrun Grid, Hyperspace, Digital Rain, LED Meter, a 4D Tesseract, Full Kaleidoscope, Main Stage, Monstercat Bars, Lo-fi Chill, Glitch VHS, Liquid Chrome and Kinetic Text
+• 32 visual styles, including Classic Tunnel, Spectrum Skyline, Liquid Plasma, Black Hole, Outrun Grid, Hyperspace, Digital Rain, LED Meter, a 4D Tesseract, Full Kaleidoscope, Main Stage, Monstercat Bars, Lo-fi Chill, Glitch VHS, Liquid Chrome, Kinetic Text and Contour Tunnel
 • 9 classic MilkDrop presets built in, and you can add your own folder of .milk presets
 • Your logo reacts to the music: pulse, squash, bounce, slide, wobble, glow and trails, each adjustable
 • Logo layers: split your logo into its separate shapes and make them wave, explode, ride the bass, mids and treble, or scatter
@@ -56,7 +56,7 @@ Note: Dropocalypse shows rapidly changing, flashing visuals. Viewer discretion i
 New in 1.8.1 to 1.8.3: faster, smoother visuals and more reliable audio and recording. New in 1.8.0: Corner logos. Put a still venue or sponsor logo in any corner, each with its own size, and remove its background in one click. New in 1.7.0: A size for every logo. Each logo and text item has its own Size slider, so the headliner can be big and the sponsors small. New in 1.6.9: Bigger logos. The logo Size slider now goes about 3 times further. Also recent: transparent logo backgrounds in one click, and the phone remote: scan a QR code and control Dropocalypse from your phone's web browser.
 
 ## Product features (up to 20, short)
-- 31 music-reactive styles plus MilkDrop presets
+- 32 music-reactive styles plus MilkDrop presets
 - Your logo dances to the bass
 - Listens to any audio playing on your PC
 - Two-screen mode for live shows

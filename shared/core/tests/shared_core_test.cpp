@@ -4,6 +4,7 @@
 #include "audio_analysis.h"
 #include "key_bindings.h"
 #include "log.h"
+#include "tunnel_motion.h"
 
 #include <cmath>
 #include <cstdio>
@@ -221,6 +222,34 @@ static void testLogging() {
     setLogLevel(before);
 }
 
+// ---- Contour Tunnel motion ---------------------------------------------------------------------
+
+static void testTunnelMotion() {
+    // Silence: it still flies forward and twists, and nothing counts as a transient.
+    TunnelMotion quiet;
+    for (int i = 0; i < 120; ++i) quiet.update(1.0f / 60, 0, 0);
+    CHECK(quiet.travel > 0.4f && quiet.twist > 0.2f);
+    CHECK(quiet.hits == 0 && quiet.hit < 1e-6f);
+
+    // Busy mids and highs make it faster than silence.
+    TunnelMotion busy;
+    for (int i = 0; i < 120; ++i) busy.update(1.0f / 60, 0.8f, 0.8f);
+    CHECK(busy.travel > quiet.travel * 1.5f && busy.twist > quiet.twist * 1.5f);
+
+    // A sudden snare-like jump fires one transient that kicks and then fades.
+    TunnelMotion snare;
+    for (int i = 0; i < 60; ++i) snare.update(1.0f / 60, 0.1f, 0.1f);
+    snare.update(1.0f / 60, 0.9f, 0.9f);
+    CHECK(snare.hits == 1 && snare.hit > 0.9f && snare.color > 0.2f);
+    for (int i = 0; i < 30; ++i) snare.update(1.0f / 60, 0.9f, 0.9f);
+    CHECK(snare.hits == 1 && snare.hit < 0.2f);   // steady loud mids are not new transients
+
+    // Long sets: travel and twist wrap so the shader never sees huge numbers.
+    TunnelMotion longSet;
+    for (int i = 0; i < 60 * 60 * 30; ++i) longSet.update(1.0f / 60, 1.5f, 1.5f);
+    CHECK(longSet.travel >= 0 && longSet.travel <= 2048 && longSet.twist >= 0 && longSet.twist <= 6.3f);
+}
+
 int main() {
     testSilence();
     testKickDrumBeats();
@@ -231,6 +260,7 @@ int main() {
     testTuningSanity();
     testKeyBindings();
     testLogging();
+    testTunnelMotion();
     if (gFailures) {
         std::fprintf(stderr, "%d shared_core check(s) failed\n", gFailures);
         return 1;

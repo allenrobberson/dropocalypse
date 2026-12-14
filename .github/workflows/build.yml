@@ -311,9 +311,9 @@ jobs:
             grep -q "items 3" items$frame.log || { echo "expected 3 items on screen"; exit 1; }
             convert items$frame.ppm -resize 50% selftest/items-$([ $frame = 1 ] && echo portrait || echo landscape).png
           done
-          # The five newest built-in styles, with the logo split into layers.
+          # The six newest built-in styles, with the logo split into layers.
           i=26
-          for name in "Monstercat Bars" "Lo-fi Chill" "Glitch VHS" "Liquid Chrome" "Kinetic Text"; do
+          for name in "Monstercat Bars" "Lo-fi Chill" "Glitch VHS" "Liquid Chrome" "Kinetic Text" "Contour Tunnel"; do
             rm -rf /tmp/dropocalypse-selftest && mkdir -p /tmp/dropocalypse-selftest/dropocalypse
             printf 'sceneIndex=%s\nautoCycle=0\nlayerBands=60\nlayerExplode=60\nitems=1\nitem0.kind=text\nitem0.text=DROP\nitem0.font=1\nitem0.color=1\n' \
               "$i" > /tmp/dropocalypse-selftest/dropocalypse/settings.ini
@@ -323,9 +323,9 @@ jobs:
             convert style$i.ppm -format "$name frame mean brightness %[fx:mean]\n" info:
             i=$((i+1))
           done
-          # A bundled MilkDrop preset (style 32, Acid Mandala) through projectM.
+          # A bundled MilkDrop preset (style 33, Acid Mandala) through projectM.
           rm -rf /tmp/dropocalypse-selftest && mkdir -p /tmp/dropocalypse-selftest/dropocalypse
-          printf 'sceneIndex=31\nautoCycle=0\n' > /tmp/dropocalypse-selftest/dropocalypse/settings.ini
+          printf 'sceneIndex=32\nautoCycle=0\n' > /tmp/dropocalypse-selftest/dropocalypse/settings.ini
           xvfb-run -a -s "-screen 0 1280x720x24" ./build-linux/dropocalypse --self-test=milk.ppm | tee milk.log
           grep -q "milkdrop on (9 presets)" milk.log || { echo "MilkDrop presets did not load"; exit 1; }
           grep -q "style Acid Mandala" milk.log || { echo "expected the Acid Mandala style"; exit 1; }
@@ -434,7 +434,7 @@ jobs:
           body: |
             ## 📖 User guide
             New here? Download **Dropocalypse-User-Guide.pdf** below. It's a printable, step-by-step guide to installing and
-            using Dropocalypse on Mac, Windows and Linux, covering every control, all 31 styles and the MilkDrop presets, the phone remote, keyboard shortcuts and troubleshooting.
+            using Dropocalypse on Mac, Windows and Linux, covering every control, all 32 styles and the MilkDrop presets, the phone remote, keyboard shortcuts and troubleshooting.
             (It's also included inside the Mac .dmg, the Windows .zip and the Linux .tar.gz.)
 
             ## Download

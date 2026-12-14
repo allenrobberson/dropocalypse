@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "core_logic.h"
 #include "scenes.h"
+#include "tunnel_motion.h"
 #include "logo_layers.h"
 #include "logo_anim.h"
 
@@ -199,6 +200,7 @@ private:
 
     Spectrum spectrum_;
     LogoMotion motion_[kMaxOverlayItems];
+    TunnelMotion tunnel_;
     std::unique_ptr<StyleFX> fx_;
     std::chrono::steady_clock::time_point start_, last_;
     float flash_ = 0;

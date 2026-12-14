@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "core_logic.h"
 #include "scenes.h"
+#include "tunnel_motion.h"
 #include "logo_layers.h"
 #include "milkdrop_host.h"
 #include "logo_anim.h"
@@ -212,6 +213,7 @@ private:
 
     Spectrum spectrum_;
     LogoMotion motion_[kMaxOverlayItems];
+    TunnelMotion tunnel_;
     std::unique_ptr<StyleFX> fx_;
     LARGE_INTEGER qpcFreq_{}, qpcStart_{}, qpcLast_{};
     float flash_ = 0;

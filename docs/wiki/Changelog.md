@@ -2,6 +2,11 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## 1.10.0
+- 🌀 **New style 32: Contour Tunnel** (Mac, Windows, Linux). A full-frame shader field in the warp pass (like Liquid Chrome): nested contour bands on a log-depth tunnel with a corkscrew twist, squarish lobes, a mid-driven bend, treble ripples and value-noise lumps. Constant-width black outlines (`fwidth`), a drop shadow from each nearer band (the depth function sampled again at an offset), flat saturated candy / acid / neon palettes that switch band by band, and soft diagonal light sweeps.
+- 🔇 **No bass.** The style reads only mids, highs and transients. `TunnelMotion` (`shared/core/tunnel_motion.h`, `Sources/DropocalypseCore/TunnelMotion.swift`) integrates travel and twist from mids/highs and fires a transient on a sharp mid/high rise (kicks speed and twist, steps colors every 4 hits). The bass beat flash is also left out while this style is on. Tests on both sides.
+- 🔢 MilkDrop presets now start at style 33 (Windows/Linux settings store the style by number, so a saved MilkDrop choice moves up by one).
+
 ## 1.9.2
 - 🧱 **Shared C++ core.** The audio analysis (band filters, envelopes, auto-gain, beat detection) moved from identical copies in `windows/src/audio.cpp` and `linux/src/audio.cpp` into `shared/core/audio_analysis.{h,cpp}`; the platform files keep only WASAPI / PulseAudio capture. The platform-free headers Linux borrowed from `windows/src` (`core_logic.h`, `scenes.h`, `logo_layers.h`, `logo_anim.h`, `remote_json.h`) moved to `shared/core`. Verified bit-identical output on the same input at 44.1 and 48 kHz.
 - 🎚 **Named audio tuning constants.** Every tuning number lives in `shared/core/audio_tuning.h` (Windows/Linux) and `Sources/DropocalypseCore/AudioTuning.swift` (Mac), including Sensitivity and Beat threshold defaults and ranges. `scripts/check-tuning.py` fails CI if the two differ.

@@ -30,9 +30,10 @@ struct WarpCB {
     float texelX, texelY;
     int32_t mirror;
     float generative;
-    float chrome, chromeHue, pad0, pad1;
+    float chrome, chromeHue, tunnel, tunnelTravel;
+    float tunnelTwist, tunnelHit, tunnelColor, pad0;
 };
-static_assert(sizeof(WarpCB) == 96, "WarpCB layout");
+static_assert(sizeof(WarpCB) == 112, "WarpCB layout");
 
 struct PresentCB {
     float flash, vignette, brightness, milkMix;
@@ -1360,6 +1361,7 @@ static bool waveUsesCpuGeometry(WaveStyle w) {
     case WaveStyle::Lissajous:
     case WaveStyle::LiquidChrome:
     case WaveStyle::KineticText:
+    case WaveStyle::ContourTunnel:
     case WaveStyle::Milkdrop:
         return false;
     default:
@@ -1721,6 +1723,7 @@ VisualScene Renderer::blendedScene() const {
     s.plasma = mix(a.plasma, b.plasma);
     s.generative = mix(a.generative, b.generative);
     s.chrome = mix(a.chrome, b.chrome);
+    s.tunnel = mix(a.tunnel, b.tunnel);
     s.glitch = mix(a.glitch, b.glitch);
     s.vignette = mix(a.vignette, b.vignette);
     s.saturation = mix(a.saturation, b.saturation);
@@ -1931,6 +1934,8 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
         lastGlitchBeat_ = audio.beatCount;
     }
     glitchPulse_ *= std::pow(0.004f, std::max(dt, 0.0f));
+    // Contour Tunnel: mids, highs and transients only. Runs all the time so it never restarts.
+    tunnel_.update(dt, audio.mid, audio.treble);
 
     // Kinetic Text fades in and out with the style blend, like MilkDrop.
     float kineticMix = 0;
@@ -1982,6 +1987,11 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     wu.generative = scene.generative;
     wu.chrome = scene.chrome;
     wu.chromeHue = scene.baseHue + t * scene.hueSpeed;
+    wu.tunnel = scene.tunnel;
+    wu.tunnelTravel = tunnel_.travel;
+    wu.tunnelTwist = tunnel_.twist;
+    wu.tunnelHit = tunnel_.hit;
+    wu.tunnelColor = tunnel_.color;
     updateCB(ctx_, warpCB_.Get(), wu);
 
     ctx_->IASetInputLayout(nullptr);
@@ -2112,7 +2122,8 @@ void Renderer::render(ID3D11RenderTargetView* target, int width, int height, Aud
     ctx_->RSSetViewports(1, &svp);
     ctx_->OMSetRenderTargets(1, &target, nullptr);
     ctx_->OMSetBlendState(blendNone_.Get(), nullptr, 0xffffffff);
-    PresentCB pu{flash_ * st.beatFlash, scene.vignette, st.brightness, milkMix,
+    // The bass beat flash is left out of Contour Tunnel, which ignores the bass.
+    PresentCB pu{flash_ * st.beatFlash * (1.0f - std::min(1.0f, scene.tunnel)), scene.vignette, st.brightness, milkMix,
                  scene.glitch, std::fmod(t, 1000.0f), glitchPulse_, 0};
     updateCB(ctx_, presentCB_.Get(), pu);
     ID3D11Buffer* cb1 = presentCB_.Get();
