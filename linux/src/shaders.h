@@ -41,8 +41,12 @@ layout(std140) uniform WarpCB {
     float generative; // 0 off, 1 = Full Kaleidoscope field mixed over the feedback
     float chrome;     // 0 off, 1 = Liquid Chrome field replaces the feedback
     float chromeHue;
+    float tunnel;       // 0 off, 1 = Contour Tunnel field replaces the feedback
+    float tunnelTravel; // TunnelMotion (shared/core/tunnel_motion.h)
+    float tunnelTwist;
+    float tunnelHit;
+    float tunnelColor;
     float warpPad0;
-    float warpPad1;
 };
 
 // Liquid Chrome: a flowing height field shaded like polished metal reflecting a studio sky.
@@ -162,6 +166,115 @@ vec3 kaleidoField(vec2 uv) {
     return col * (0.9 + bass * 0.45);
 }
 
+// Contour Tunnel: nested, warped contour bands with thick black outlines, flying toward a
+// wandering vanishing point. It always travels forward and twists. Mids bend the walls, highs
+// add fine ripples, transients (tunnelHit) kick it and every few hits step the colors.
+// The bass is never used. tunnelTravel / tunnelTwist / tunnelColor come from TunnelMotion.
+vec3 tunnelPalette(float fam, float i) {
+    if (fam < 0.5) {         // candy: pink, blue, orange, violet, gold, red
+        if (i < 0.5) return vec3(1.0, 0.06, 0.55);
+        if (i < 1.5) return vec3(0.10, 0.32, 1.0);
+        if (i < 2.5) return vec3(1.0, 0.45, 0.0);
+        if (i < 3.5) return vec3(0.58, 0.12, 1.0);
+        if (i < 4.5) return vec3(1.0, 0.84, 0.0);
+        return vec3(1.0, 0.10, 0.18);
+    } else if (fam < 1.5) {  // acid: lime, yellow, cyan, green, teal, chartreuse
+        if (i < 0.5) return vec3(0.55, 1.0, 0.0);
+        if (i < 1.5) return vec3(1.0, 0.95, 0.0);
+        if (i < 2.5) return vec3(0.0, 0.88, 1.0);
+        if (i < 3.5) return vec3(0.05, 1.0, 0.38);
+        if (i < 4.5) return vec3(0.0, 0.72, 0.62);
+        return vec3(0.82, 1.0, 0.18);
+    }
+    // neon: cyan, magenta, lime, blue, purple, sky
+    if (i < 0.5) return vec3(0.0, 1.0, 0.92);
+    if (i < 1.5) return vec3(1.0, 0.0, 0.78);
+    if (i < 2.5) return vec3(0.6, 1.0, 0.0);
+    if (i < 3.5) return vec3(0.12, 0.3, 1.0);
+    if (i < 4.5) return vec3(0.66, 0.1, 1.0);
+    return vec3(0.0, 0.66, 1.0);
+}
+
+vec3 tunnelBandColor(float band, float famT, float colorStep) {
+    // Neighbouring bands never share a color: the step is 1 plus a jitter of 0 or 2 (mod 6).
+    float jitter = floor(hash21(vec2(band, 7.31)) * 2.0) * 2.0;
+    float i = mod(band + jitter + floor(colorStep), 6.0);
+    float fam = mod(floor(famT), 3.0);
+    // Changing palettes: bands flip one by one to the next palette (never a muddy mix).
+    float next = step(hash21(vec2(band, 3.17)), (fract(famT) - 0.8) / 0.2);
+    return tunnelPalette(mod(fam + next, 3.0), i);
+}
+
+// Where along the tunnel the point q (relative to the vanishing point) is, in bands.
+// Whole numbers are the outlines; it grows toward the vanishing point. depth = -log(radius).
+float tunnelDepthV(vec2 q, float t, float m, float h, float travel, float twist, float hitAmt) {
+    float r = max(length(q), 1e-4);
+    float depth = -log(r);
+    const float dens = 5.5;                        // bands per unit of depth
+    float w0 = depth * dens + travel;              // this point's place along the tunnel
+    // The tunnel turns as a whole and corkscrews: deeper rings are turned further.
+    float ang = atan(q.y, q.x) + twist + depth * (0.6 + 0.4 * sin(t * 0.11));
+    vec2 ring = vec2(cos(ang), sin(ang));
+    // Wall shape: squarish lobes, a slow bend (mids), fine ripples (highs), lumpy noise.
+    float shape = 0.17 * cos(ang * 4.0)
+                + (0.06 + m * 0.22) * sin(ang * 3.0 + w0 * 0.45 + t * 0.6)
+                + (0.012 + h * 0.07) * sin(ang * 9.0 - w0 * 1.3 + t * 2.4)
+                + (vnoise(ring * 1.7 + vec2(w0 * 0.23, w0 * -0.17)) - 0.5) * (0.3 + m * 0.25)
+                + hitAmt * 0.1 * sin(ang * 5.0 + w0 * 0.8);
+    return (depth + shape) * dens + travel;
+}
+
+vec3 tunnelField(vec2 uv, float asp, float t, float midIn, float trebleIn, float texY, float hue,
+                 float travel, float twist, float hitAmt, float colorStep) {
+    asp = max(asp, 0.05);
+    vec2 p = (uv - 0.5) * vec2(asp, 1.0);
+    float m = clamp(midIn, 0.0, 1.5);
+    float h = clamp(trebleIn, 0.0, 1.5);
+
+    // The vanishing point wanders around the middle.
+    vec2 vp = vec2(sin(t * 0.21) * 0.10 + sin(t * 0.53 + 1.3) * 0.04,
+                   cos(t * 0.17) * 0.07 + sin(t * 0.47) * 0.03);
+    vec2 q = p - vp;
+    float v = tunnelDepthV(q, t, m, h, travel, twist, hitAmt);
+    float band = floor(v);
+    float f = v - band;
+    float fw = max(fwidth(v), 1e-4);
+    float famT = hue * 3.0;
+    float px = 1.0 / max(720.0 * texY, 1e-3);      // one pixel at 720p, in screen units
+
+    vec3 col = tunnelBandColor(band, famT, colorStep);
+
+    // Each band is a layer under the one outside it (closer to the viewer). That closer layer
+    // casts a soft drop shadow down and to the right onto this one, wider for nearer layers.
+    float off = 0.04 * min(1.0, 0.2 + length(q) * 1.3);
+    float vs = tunnelDepthV(q + vec2(-0.6, -0.8) * off, t, m, h, travel, twist, hitAmt);
+    float lit = smoothstep(band - 0.6, band + 0.02, vs);
+    // Fade the shadows out where the bands get too thin to show them (near the vanishing point).
+    col *= mix(0.3, 1.0, max(lit, smoothstep(0.08, 0.3, fw)));
+    // A little extra darkness tucked right under every outline, and toward the far end.
+    col *= 0.78 + 0.22 * smoothstep(0.0, 0.3, f);
+    col *= 1.0 - 0.25 * smoothstep(1.2, 3.2, -log(max(length(q), 1e-4)));
+
+    // Thick black outlines, the same width on screen at any distance (about 5 px at 720p).
+    float lineV = 2.6 * px * fw;
+    float d = min(f, 1.0 - f);
+    float ink = 1.0 - smoothstep(lineV - fw * 0.7, lineV + fw * 0.7, d);
+
+    // Near the vanishing point the bands get thinner than a few pixels: melt them into a glow.
+    float dense = smoothstep(0.18, 0.5, fw);
+    vec3 core = tunnelBandColor(floor(travel) + 3.0, famT, colorStep) * 0.9;
+    col = mix(col, core, dense);
+    ink *= 1.0 - dense;
+
+    // Soft diagonal light and shadow sweeping across the whole frame.
+    float s = dot(p, vec2(0.85, -0.53)) * 2.2 + t * 0.16;
+    col *= 1.0 - 0.22 * smoothstep(0.25, 1.0, sin(s * 3.14159));
+    col *= 1.0 + 0.16 * smoothstep(0.6, 1.0, sin(s * 1.9 + 2.1));
+
+    col = mix(col, vec3(0.012, 0.01, 0.02), ink);
+    return col * (1.0 + hitAmt * 0.18);
+}
+
 vec3 hueRotate(vec3 c, float a) {
     const vec3 k = vec3(0.57735027);
     float ca = cos(a);
@@ -171,6 +284,10 @@ vec3 hueRotate(vec3 c, float a) {
 void main() {
     if (chrome >= 0.999) {
         fragColor = vec4(max(chromeField(vec2(uv.x, 1.0 - uv.y)), vec3(0.0)), 1.0);
+        return;
+    }
+    if (tunnel >= 0.999) {
+        fragColor = vec4(max(tunnelField(uv, aspect, time, mid, treble, texelY, chromeHue, tunnelTravel, tunnelTwist, tunnelHit, tunnelColor), vec3(0.0)), 1.0);
         return;
     }
 
@@ -234,6 +351,7 @@ void main() {
 
     // uv runs top to bottom; flip so the chrome's sky is up.
     if (chrome > 0.001) c = mix(c, chromeField(vec2(uv.x, 1.0 - uv.y)), clamp(chrome, 0.0, 1.0));
+    if (tunnel > 0.001) c = mix(c, tunnelField(uv, aspect, time, mid, treble, texelY, chromeHue, tunnelTravel, tunnelTwist, tunnelHit, tunnelColor), clamp(tunnel, 0.0, 1.0));
 
     fragColor = vec4(max(c, vec3(0.0)), 1.0);
 }

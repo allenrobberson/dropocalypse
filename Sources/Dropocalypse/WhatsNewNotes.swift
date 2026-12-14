@@ -3,6 +3,10 @@
 enum WhatsNewNotes {
     /// Newest first. Each bullet may use **bold** (rendered as Markdown).
     static let entries: [(version: String, items: [String])] = [
+        ("1.10.0", [
+            "**New style: Contour Tunnel.** A tunnel of warped, outlined bands in bright, bold colors, stacked like paper cut-outs with soft shadows. It flies forward and twists the whole time.",
+            "**It dances to everything but the bass.** Vocals, synths, snares, claps and hi-hats bend the walls, add ripples, speed it up and change its colors. Your logo still bounces to the bass on top.",
+        ]),
         ("1.9.2", [
             "**Behind-the-scenes cleanup.** Dropocalypse looks, sounds and works exactly as before. Under the hood, the Windows and Linux versions now share one copy of the code that listens for the beat, which makes future updates faster and safer on every computer.",
             "**Easier to troubleshoot.** Dropocalypse now keeps a short log of what it did, such as which audio it is listening to or why a recording couldn't start. If something goes wrong, the log helps track it down.",

@@ -288,7 +288,7 @@ def later_pages(canvas, doc):
 STYLE_HUES = [0.55, 0.75, 0.08, 0.33, 0.9, 0.6, 0.15, 0.45, 0.8, 0.02,
               0.55, 0.8, 0.0, 0.86, 0.6, 0.5, 0.66, 0.33, 0.95, 0.05,
               0.97, 0.25, 0.7, 0.55, 0.52, 0.08,
-              0.55, 0.75, 0.5, 0.58, 0.9]
+              0.55, 0.75, 0.5, 0.58, 0.9, 0.0]
 
 
 IMAGES = os.path.join(ROOT, "docs", "guide-images")
@@ -370,7 +370,7 @@ def build():
     # ---- Contents
     s.append(P("Contents", h1))
     items = ["Install on Mac", "Install on Windows", "Install on Linux", "Quick start", "The toolbar",
-             "Logo, Motion, Audio and Look settings", "The 31 visual styles", "Keyboard shortcuts",
+             "Logo, Motion, Audio and Look settings", "The 32 visual styles", "Keyboard shortcuts",
              "Setting up for a live show", "Troubleshooting", "Where your settings are saved, and how to remove the app"]
     rows = []
     for i, name in enumerate(items, 1):
@@ -695,7 +695,7 @@ def build():
                           widths=[3.0 * inch, 3.5 * inch]))
 
     # ---- Styles
-    s += section(7, "The 31 visual styles")
+    s += section(7, "The 32 visual styles")
     s.append(P("Pick a style from the toolbar, use the arrow keys, or turn on auto-cycle. Every style reacts to "
                "the bass.", body))
     s.append(Spacer(1, 6))
@@ -745,6 +745,8 @@ def build():
         style_row("29", "Glitch VHS", "glitch-vhs", "Worn videotape: the picture tears, splits into colour fringes and wobbles on the beat"),
         style_row("30", "Liquid Chrome", "liquid-chrome", "Flowing polished liquid metal that swells and ripples with the bass"),
         style_row("31", "Kinetic Text", "kinetic-text", "Rows of your first logo or text item sliding across; the beat lights a row"),
+        style_row("32", "Contour Tunnel", "contour-tunnel",
+         "A twisting tunnel of outlined contour bands in bright flat colors. Ignores the bass: mids, highs and snares drive it"),
     ], [0.4 * inch, 1.35 * inch, 1.35 * inch, 3.4 * inch], swatches=[hsv_color(h_, 0.8, 0.85) for h_ in STYLE_HUES]))
     s.append(Spacer(1, 8))
     s.append(tip_box("Bass Ring and Particle Storm are built around a centered logo, so turn Bounce and Slide "

@@ -33,10 +33,12 @@ enum WaveStyle: Int, CaseIterable {
     case glitchVHS       // a spectrum and sweep line; tape damage comes from fs_present
     case liquidChrome    // polished flowing metal (the warp shader's chrome field)
     case kineticText     // rows of the first item sliding across (drawn by the renderer)
+    case contourTunnel   // twisting tunnel of outlined contour bands (the warp shader's tunnel field)
     case milkdrop        // a MilkDrop preset played by projectM (Milkdrop.swift); `milk` says which
 }
 
-/// A built-in visual style. All motion is bass-reactive; these numbers set the character.
+/// A built-in visual style. Most motion is bass-reactive (Contour Tunnel is the exception); these
+/// numbers set the character.
 struct VisualScene {
     var name: String
 
@@ -61,6 +63,9 @@ struct VisualScene {
     var chrome: Float = 0
     /// 0 = off. 1 = VHS tape damage in the final pass (Glitch VHS).
     var glitch: Float = 0
+    /// 0 = off. 1 = the Contour Tunnel field replaces the feedback (warp shader). It reacts to
+    /// mids, highs and transients only (TunnelMotion), never the bass.
+    var tunnel: Float = 0
 
     // Foreground drawing.
     var wave: WaveStyle = .circle
@@ -79,9 +84,9 @@ struct VisualScene {
 }
 
 extension VisualScene {
-    static let builtInCount = 31
+    static let builtInCount = 32
 
-    /// Every style: the 31 built-ins, then one per MilkDrop preset. Main thread only.
+    /// Every style: the 32 built-ins, then one per MilkDrop preset. Main thread only.
     private(set) static var all: [VisualScene] = builtIn
 
     /// Replaces the MilkDrop styles with one per name (bundled presets first, then the user's folder).
@@ -240,5 +245,9 @@ extension VisualScene {
         VisualScene(name: "Kinetic Text",
                     zoom: 1.004, zoomBass: 0.01, warpAmount: 0.0015, decay: 0.86, hueShift: 0.004,
                     wave: .kineticText, baseHue: 0.9, hueSpeed: 0.02, vignette: 0.35),
+
+        VisualScene(name: "Contour Tunnel",
+                    zoom: 1.0, zoomBass: 0, warpAmount: 0, decay: 0.9, hueShift: 0, tunnel: 1,
+                    wave: .contourTunnel, baseHue: 0, hueSpeed: 0.012, saturation: 1, vignette: 0.12),
     ]
 }

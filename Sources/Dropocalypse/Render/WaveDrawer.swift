@@ -149,7 +149,7 @@ enum WaveDrawer {
         // These styles are expanded on the GPU in vs_signal or drawn directly by shaders/projectM.
         switch scene.wave {
         case .circle, .twinRings, .line, .verticalLine, .bars, .radialBars, .spiralDots, .lissajous,
-             .liquidChrome, .kineticText, .milkdrop:
+             .liquidChrome, .kineticText, .contourTunnel, .milkdrop:
             return
         default:
             break

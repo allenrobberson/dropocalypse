@@ -66,6 +66,7 @@
   </tr>
   <tr>
     <td align="center"><a href="docs/media/styles/kinetic-text.gif"><img src="docs/media/styles/kinetic-text.gif" width="170" alt="Kinetic Text"></a><br><sub><b>Kinetic Text</b></sub></td>
+    <td align="center"><a href="docs/media/styles/contour-tunnel.gif"><img src="docs/media/styles/contour-tunnel.gif" width="170" alt="Contour Tunnel"></a><br><sub><b>Contour Tunnel</b></sub></td>
     <td align="center"><a href="docs/media/styles/logo-layers.gif"><img src="docs/media/styles/logo-layers.gif" width="170" alt="Logo layers (Explode)"></a><br><sub><b>Logo layers (Explode)</b></sub></td>
   </tr>
 </table>
@@ -88,7 +89,7 @@
   </tr>
 </table>
 
-<p align="center"><sub>All 31 styles, logo layers and the 9 built-in MilkDrop presets. All recorded in the Mac app with real music playing (Main Stage is rendered from the same drawing code). The first 26 use the app icon as the logo; the newer ones use a wordmark split into logo layers (Explode), so its letters fly apart on the beat. Want phone-shaped video? There's also a <a href="docs/media/styles/portrait-frame.jpg">9:16 portrait frame</a>.</sub></p>
+<p align="center"><sub>All 32 styles, logo layers and the 9 built-in MilkDrop presets. All recorded in the Mac app with real music playing (Main Stage is rendered from the same drawing code). The first 26 use the app icon as the logo; the newer ones use a wordmark split into logo layers (Explode), so its letters fly apart on the beat. Want phone-shaped video? There's also a <a href="docs/media/styles/portrait-frame.jpg">9:16 portrait frame</a>.</sub></p>
 
 A free Winamp / MilkDrop-style music visualizer, with public source code, for **Mac, Windows and Linux** that **makes your logo dance to the bass**.
 
@@ -118,6 +119,10 @@ Play music and the visuals swirl, zoom and pulse. It listens straight to what yo
 </p>
 
 ## 🆕 What's new
+
+### 1.10.0: new style, Contour Tunnel
+- 🌀 A twisting tunnel of outlined, paper-cut contour bands in bright candy, acid and neon colors, always flying forward.
+- 🔇 It dances to everything except the bass: vocals, synths, snares and hi-hats bend it, speed it up and change its colors. Your logo still bounces to the bass.
 
 ### 1.9.2: behind-the-scenes cleanup
 - 🧱 Same app, tidier code: Windows and Linux share one copy of the beat detection, and every audio tuning number has a name.
@@ -215,7 +220,7 @@ Settings and your logo are saved in `~/.config/dropocalypse`. **Update now** in 
 - [Logo panel](#logo-panel)
 - [Audio panel](#audio-panel)
 - [Look panel](#look-panel)
-- [The 31 styles](#the-31-styles)
+- [The 32 styles](#the-32-styles)
 - [MilkDrop presets](#milkdrop-presets)
 - [Keyboard shortcuts and menus](#keyboard-shortcuts-and-menus)
 - [Setting up for a live show](#setting-up-for-a-live-show)
@@ -311,7 +316,7 @@ Put a still picture in any corner: a venue logo, a sponsor, your own watermark. 
 | Control | What it does |
 |---|---|
 | **‹** / **›** | Previous / next style. You can also use the ← → arrow keys. |
-| **Style name** | Opens the style list. Click a name to jump straight to any of the [31 styles](#the-31-styles). The **checkbox** to the left of each style decides whether auto-cycle includes it. **All** and **None** check or clear every box at once. |
+| **Style name** | Opens the style list. Click a name to jump straight to any of the [32 styles](#the-32-styles). The **checkbox** to the left of each style decides whether auto-cycle includes it. **All** and **None** check or clear every box at once. |
 | ⟳ **Auto** | When on, the app moves to the next **checked** style every 30 seconds (adjustable from 5 seconds to 6 minutes with **Change style every** at the top of the style list), with a smooth 2.5-second crossfade. Unchecked styles are skipped; if nothing is checked, it uses every style. Choosing a style by hand restarts the timer, and the arrows and arrow keys still reach every style. |
 
 <p align="center"><img src="docs/guide-images/styles.jpg" width="300" alt="The style list: Change style every at the top, then the Auto-cycle switch, All and None, and the checkboxes for each style"><br><sub>The style list (click the style name). <b>Change style every</b> is at the very top.</sub></p>
@@ -386,7 +391,7 @@ The app adjusts its own levels to the loudness of the input (automatic gain), so
 | **Frame** | Landscape | **Landscape** fills the window. **Portrait** centers a 9:16 frame (pillarboxed on a wide screen) so what you see is what a Reel or TikTok recording captures. It can't be changed while a recording is in progress. |
 | **Frame rate** | Display | **Display** matches the monitor. **60** and **30** use less CPU. |
 
-### The 31 styles
+### The 32 styles
 
 | # | Style | Preview | What it looks like |
 |---|---|---|---|
@@ -446,6 +451,7 @@ The app adjusts its own levels to the loudness of the input (automatic gain), so
 | 29 | **Glitch VHS** | <img src="docs/media/styles/glitch-vhs.gif" width="160" alt="Glitch VHS"> | A neon spectrum and a sweeping scan line on worn videotape. On every beat the picture tears into sideways bands, splits into colour fringes and wobbles, with scanlines and grain throughout. |
 | 30 | **Liquid Chrome** | <img src="docs/media/styles/liquid-chrome.gif" width="160" alt="Liquid Chrome"> | Flowing, polished liquid metal reflecting a bright studio sky. It swells and ripples with the bass and slowly shifts colour. |
 | 31 | **Kinetic Text** | <img src="docs/media/styles/kinetic-text.gif" width="160" alt="Kinetic Text"> | Rows of your first logo or text item slide across the screen in alternating directions, faster with the bass. The row the beat lands on lights up and grows. Add your DJ name as a text item for a lyric-video look. |
+| 32 | **Contour Tunnel** | <img src="docs/media/styles/contour-tunnel.gif" width="160" alt="Contour Tunnel"> | A tunnel of warped, outlined contour bands in very bright flat colors, like stacked paper cut-outs with soft drop shadows. It flies forward and twists all the time. It ignores the bass: mids bend the walls, highs add ripples, and snares, claps and hi-hats kick the speed and twist and step the colors through candy, acid and neon palettes. |
 
 ### MilkDrop presets
 
@@ -623,7 +629,7 @@ Sources/Dropocalypse/
   UpdateChecker.swift         update check, download, verify and one-click install
   Render/Renderer.swift       Metal pipeline: feedback warp → shapes → composite + logo
   Render/ShaderSource.swift   all Metal shaders
-  Render/Scenes.swift         the 31 built-in styles (add your own here!)
+  Render/Scenes.swift         the 32 built-in styles (add your own here!)
   Render/StyleFX.swift        particles, stars, lightning, ridges, rain for styles 11-20
   Render/WaveDrawer.swift     waveform / spectrum / dots geometry
   Render/LogoMotion.swift     spring physics for pulse, squash, bounce, slide, wobble
@@ -651,7 +657,7 @@ shared/core/                  platform-free C++ used by the Windows and Linux ap
   audio_tuning.h              every audio tuning number (Mac copy: DropocalypseCore/AudioTuning.swift)
   key_bindings.h              keyboard shortcuts and the Keys help (Mac: DropocalypseCore/KeyBindings.swift)
   log.cpp                     logging to stderr, the debugger and dropocalypse.log
-  scenes.h                    the 31 styles
+  scenes.h                    the 32 styles
   core_logic.h                update, auto-cycle and layout rules
   logo_layers.h               splits a logo into shapes, layer motion, Kinetic Text rows
   tests/                      unit tests (run by ctest on Windows and in the Linux CI job)
@@ -712,4 +718,4 @@ Dropocalypse is free and always will be. If it livens up your shows or streams, 
 
 Free to use, change and share, including at paid gigs, venues and streams. You may not sell it or put it in a paid product without permission. See [LICENSE](LICENSE): the PolyForm Noncommercial License 1.0.0 with an extra permission for shows. Versions 1.9.0 and earlier were released under the MIT License.
 
-Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 31 built-in styles are original code. The MilkDrop styles play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1), shipped as a separate library beside the app that you can replace with your own build; the 9 bundled presets belong to their authors, listed in [milkdrop/CREDITS.md](milkdrop/CREDITS.md). No Shadertoy shaders are bundled. The Windows and Linux toolbars use [Dear ImGui](https://github.com/ocornut/imgui) (MIT); the Linux version also uses [GLFW](https://www.glfw.org) (zlib) and [stb](https://github.com/nothings/stb). Their notices and license texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which also comes with every download.
+Inspired by Ryan Geiss's MilkDrop and Nullsoft's Winamp. The 32 built-in styles are original code. The MilkDrop styles play through [projectM](https://github.com/projectM-visualizer/projectm) (LGPL 2.1), shipped as a separate library beside the app that you can replace with your own build; the 9 bundled presets belong to their authors, listed in [milkdrop/CREDITS.md](milkdrop/CREDITS.md). No Shadertoy shaders are bundled. The Windows and Linux toolbars use [Dear ImGui](https://github.com/ocornut/imgui) (MIT); the Linux version also uses [GLFW](https://www.glfw.org) (zlib) and [stb](https://github.com/nothings/stb). Their notices and license texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which also comes with every download.

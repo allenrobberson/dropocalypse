@@ -1,4 +1,4 @@
-// Dropocalypse for Windows - the 31 built-in styles (same values as the macOS Scenes.swift),
+// Dropocalypse for Windows - the 32 built-in styles (same values as the macOS Scenes.swift),
 // plus MilkDrop presets added at run time (see allScenes()).
 #pragma once
 
@@ -18,6 +18,7 @@ enum class WaveStyle {
     FullKaleidoscope,
     MainStage,
     MonstercatBars, LofiChill, GlitchVHS, LiquidChrome, KineticText,
+    ContourTunnel,
     // A MilkDrop preset played by projectM (milkdrop.h); VisualScene::milk says which.
     Milkdrop
 };
@@ -36,16 +37,17 @@ struct VisualScene {
     float baseHue = 0, hueSpeed = 0.03f, saturation = 0.9f, vignette = 0.35f;
     float chrome = 0;   // 1 = the Liquid Chrome field replaces the feedback picture
     float glitch = 0;   // 1 = the final pass adds VHS tape damage (RGB split, tears, scanlines)
+    float tunnel = 0;   // 1 = the Contour Tunnel field replaces the feedback picture (no bass)
     /// For WaveStyle::Milkdrop: index into the MilkDrop preset list (bundled first, then the
     /// user's folder). -1 for every built-in style.
     int milk = -1;
 };
 
-constexpr int kBuiltInSceneCount = 31;
+constexpr int kBuiltInSceneCount = 32;
 
-inline const std::array<VisualScene, 31>& builtInScenes() {
-    static const std::array<VisualScene, 31> scenes = [] {
-        std::array<VisualScene, 31> s{};
+inline const std::array<VisualScene, 32>& builtInScenes() {
+    static const std::array<VisualScene, 32> scenes = [] {
+        std::array<VisualScene, 32> s{};
         VisualScene* c;
 
         c = &s[0]; c->name = "Classic Tunnel";
@@ -194,12 +196,18 @@ inline const std::array<VisualScene, 31>& builtInScenes() {
         c = &s[30]; c->name = "Kinetic Text";
         c->zoom = 1.004f; c->zoomBass = 0.01f; c->warpAmount = 0.0015f; c->decay = 0.86f; c->hueShift = 0.004f;
         c->wave = WaveStyle::KineticText; c->baseHue = 0.9f; c->hueSpeed = 0.02f; c->vignette = 0.35f;
+
+        // Reacts to mids, highs and transients only (TunnelMotion); the bass never moves it.
+        c = &s[31]; c->name = "Contour Tunnel";
+        c->zoom = 1.0f; c->zoomBass = 0; c->warpAmount = 0; c->decay = 0.9f; c->hueShift = 0;
+        c->wave = WaveStyle::ContourTunnel; c->tunnel = 1; c->baseHue = 0; c->hueSpeed = 0.012f;
+        c->saturation = 1; c->vignette = 0.12f;
         return s;
     }();
     return scenes;
 }
 
-/// Every style: the 31 built-ins, then one per MilkDrop preset (setMilkdropScenes).
+/// Every style: the 32 built-ins, then one per MilkDrop preset (setMilkdropScenes).
 inline std::vector<VisualScene>& sceneRegistry() {
     static std::vector<VisualScene> list(builtInScenes().begin(), builtInScenes().end());
     return list;
