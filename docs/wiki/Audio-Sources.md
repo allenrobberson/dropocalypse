@@ -1,5 +1,7 @@
 # Audio Sources
 
+This page is about the app. For the browser, see [[Web Version]].
+
 Dropocalypse can listen to music in three ways. Choose the source under **Audio** in the toolbar.
 
 | Source | Mac | Windows | Linux | Best for |

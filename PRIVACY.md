@@ -41,7 +41,7 @@ The **Phone remote** is off until you turn it on. While it's on, Dropocalypse ru
 
 ## The web version
 
-The [web version](https://allenrobberson.github.io/dropocalypse/) runs entirely in your browser. The sound it listens to, the pictures you add and the videos you record are handled on your device and are **never uploaded**. Your browser asks before the page can use a microphone or shared sound. Your slider settings are kept in your browser's storage for that page; your logos and music are not kept. The page has no analytics and sets no cookies. It is hosted by GitHub Pages, so GitHub receives what any web request contains, such as your IP address (see the GitHub Privacy Statement above).
+The [web version](https://allenrobberson.github.io/dropocalypse/) runs entirely in your browser. The sound it listens to, the pictures you add and the videos you record are handled on your device and are **never uploaded**. Your browser asks before the page can use a microphone or shared sound. Your slider settings, and whether you have seen the tour, are kept in your browser's storage for that page; your logos and music are not kept. The page has no analytics and sets no cookies. It is hosted by GitHub Pages, so GitHub receives what any web request contains, such as your IP address (see the GitHub Privacy Statement above).
 
 ## No tracking
 

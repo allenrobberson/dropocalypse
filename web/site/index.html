@@ -25,6 +25,7 @@
     <p class="lead">The drop hits. Your logo goes off.</p>
     <p id="loading" role="status">Loading the visuals… <span id="percent"></span></p>
     <div id="choices" hidden>
+      <p id="first" hidden>New here? Pick what to play. A short tour then shows you around.</p>
       <button class="key primary" data-source="demo">Play the demo beat</button>
       <button class="key" data-source="file">Play my own music</button>
       <button class="key" data-source="mic">Listen with the microphone</button>
@@ -50,10 +51,23 @@
     <button class="key" data-panel="look" aria-expanded="false">Look</button>
     <button class="key" id="record" aria-pressed="false"><i class="dot"></i><span>Record</span></button>
     <button class="key" id="full">Full screen</button>
+    <button class="key" id="tour">Tour</button>
     <button class="key" data-panel="about" aria-expanded="false">About</button>
   </div>
   <a class="key primary" id="get" href="https://github.com/allenrobberson/dropocalypse/releases/latest" target="_blank" rel="noopener">Get the app</a>
 </nav>
+
+<div id="tip" role="dialog" aria-labelledby="tip-title" aria-describedby="tip-text" hidden>
+  <i class="arrow"></i>
+  <h2 id="tip-title"></h2>
+  <p id="tip-text"></p>
+  <div class="row">
+    <span id="tip-count" class="grow"></span>
+    <button class="key" id="tip-back">Back</button>
+    <button class="key" id="tip-skip">Skip</button>
+    <button class="key primary" id="tip-next">Next</button>
+  </div>
+</div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="drop" hidden><p>Drop a logo, a song or .milk presets</p></div>

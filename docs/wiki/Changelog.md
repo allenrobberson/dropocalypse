@@ -2,6 +2,10 @@
 
 All versions are on the [Releases page](https://github.com/allenrobberson/dropocalypse/releases). Each release has Mac, Windows and Linux downloads plus the PDF guide.
 
+## Web version (December 2026)
+- ▶️ **Dropocalypse in the browser**: [allenrobberson.github.io/dropocalypse](https://allenrobberson.github.io/dropocalypse/). The Linux renderer, the shared audio analysis and projectM compiled to WebAssembly and WebGL 2, with all 32 styles and 9 MilkDrop presets. See [[Web Version]]. The desktop apps are unchanged.
+- 💬 **Tour**: on a first visit, speech bubbles point at each button and explain it. The **Tour** button shows them again.
+
 ## 1.10.0
 - 🌀 **New style 32: Contour Tunnel** (Mac, Windows, Linux). A full-frame shader field in the warp pass (like Liquid Chrome): nested contour bands on a log-depth tunnel with a corkscrew twist, squarish lobes, a mid-driven bend, treble ripples and value-noise lumps. Constant-width black outlines (`fwidth`), a drop shadow from each nearer band (the depth function sampled again at an offset), flat saturated candy / acid / neon palettes that switch band by band, and soft diagonal light sweeps.
 - 🔇 **No bass.** The style reads only mids, highs and transients. `TunnelMotion` (`shared/core/tunnel_motion.h`, `Sources/DropocalypseCore/TunnelMotion.swift`) integrates travel and twist from mids/highs and fires a transient on a sharp mid/high rise (kicks speed and twist, steps colors every 4 hits). The bass beat flash is also left out while this style is on. Tests on both sides.

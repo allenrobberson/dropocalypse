@@ -1,6 +1,7 @@
 // Opens the built page in headless Chromium and checks that it really works:
 //   - every style draws a picture that isn't blank and changes over time, with no WebGL errors
 //   - the demo beat reaches the beat detection
+//   - the first-visit tour points at each button, stays on screen and doesn't come back
 //   - the panels, a logo upload, text, recording and a visitor's own preset work
 //
 //   web/build.sh && npm install --no-save playwright && node web/tests/smoke.mjs [screenshot-folder]
@@ -68,16 +69,25 @@ async function drawStyles(part, parts) {
       call.setStyle(i);
       const until = performance.now() + 3600;                 // the blend from the last style takes 2.5 s
       while (performance.now() < until) await frame();
-      const a = grab();
-      for (let f = 0; f < 6; f++) await frame();
-      const b = grab(), shot = canvas.toDataURL("image/jpeg", 0.85), n = a.length / 4, colors = new Set();
-      let lit = 0, changed = 0;
-      for (let p = 0; p < b.length; p += 4) {
-        if (b[p] + b[p + 1] + b[p + 2] > 24) lit++;
-        if (Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]) > 12) changed++;
-        colors.add((b[p] >> 4) << 8 | (b[p + 1] >> 4) << 4 | b[p + 2] >> 4);
+      // Beats flash some styles to one flat color for a moment, so look at five moments and keep the best.
+      const best = { i, name: call.styleName(i), lit: 0, changed: 0, colors: 0, shot: "" };
+      let a = grab();
+      for (let look = 0; look < 5; look++) {
+        for (let f = 0; f < 6; f++) await frame();
+        const b = grab(), n = b.length / 4, colors = new Set();
+        let lit = 0, changed = 0;
+        for (let p = 0; p < b.length; p += 4) {
+          if (b[p] + b[p + 1] + b[p + 2] > 24) lit++;
+          if (Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]) > 12) changed++;
+          colors.add((b[p] >> 4) << 8 | (b[p + 1] >> 4) << 4 | b[p + 2] >> 4);
+        }
+        if (colors.size > best.colors) best.shot = canvas.toDataURL("image/jpeg", 0.85);
+        best.lit = Math.max(best.lit, lit / n);
+        best.changed = Math.max(best.changed, changed / n);
+        best.colors = Math.max(best.colors, colors.size);
+        a = b;
       }
-      out.push({ i, name: call.styleName(i), lit: lit / n, changed: changed / n, colors: colors.size, error: gl.getError(), shot });
+      out.push({ ...best, error: gl.getError() });
     }
     return out;
   }, [part, parts]);
@@ -86,7 +96,7 @@ async function drawStyles(part, parts) {
 }
 const result = (await Promise.all([0, 1].map((part) => drawStyles(part, 2)))).flat().sort((a, b) => a.i - b.i);
 check(result.length === 41, `41 styles (found ${result.length})`);
-// Kaleido Bloom is only a small flower in the middle, in the desktop apps too.
+// Kaleido Bloom shrinks to a small flower in the middle for a few seconds at a time.
 for (const s of result)
   check(s.lit > (s.name === "Kaleido Bloom" ? 0.001 : 0.02) && s.changed > (s.name === "Kaleido Bloom" ? 0.0005 : 0.01) && s.colors > 3 && s.error === 0,
     `${s.name}: ${(s.lit * 100).toFixed(1)}% lit, ${(s.changed * 100).toFixed(1)}% moving, ${s.colors} colors, WebGL error ${s.error}`);
@@ -107,6 +117,37 @@ if (shots) await page.screenshot({ path: path.join(shots, "start.png") });
 await page.click("[data-source=demo]");
 await page.waitForTimeout(2500);
 check(await page.evaluate(() => dropocalypse.call.beats()) > 2, "the demo beat is heard");
+
+// The tour. Used on a computer and a phone-sized screen.
+async function takeTour(name) {
+  const steps = +(await page.locator("#tip-count").textContent()).split(" of ")[1];
+  let good = 0;
+  for (let i = 0; i < steps; i++) {
+    await page.waitForTimeout(150);
+    const fits = await page.evaluate(() => {
+      const t = document.getElementById("tip").getBoundingClientRect(), b = document.querySelector("#bar .pointed").getBoundingClientRect();
+      const a = document.querySelector("#tip .arrow").getBoundingClientRect(), x = a.left + a.width / 2;
+      const inside = (r) => r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      return inside(t) && inside(b) && (t.top >= b.bottom || t.bottom <= b.top) && x >= b.left && x <= b.right;
+    });
+    if (fits) good++;
+    if (shots) await page.screenshot({ path: path.join(shots, `${name}-${i + 1}.png`) });
+    if (i === 2) {
+      await page.click("#bar [data-panel=music]");
+      await page.waitForTimeout(150);
+      if (shots) await page.screenshot({ path: path.join(shots, `${name}-panel.png`) });
+      check(await page.evaluate(() => {
+        const t = document.getElementById("tip").getBoundingClientRect(), p = document.getElementById("panel").getBoundingClientRect();
+        return !document.getElementById("tip").classList.contains("away") && (t.right <= p.left || t.left >= p.right || t.bottom <= p.top);
+      }), `${name}: the bubble stays clear of an open panel`);
+    }
+    await page.click("#tip-next");
+  }
+  check(steps === 9 && good === steps, `${name}: ${good} of ${steps} bubbles point at their button`);
+  check(await page.locator("#tip").isHidden() && await page.locator("#bar .pointed").count() === 0, `${name}: closes at the end`);
+}
+check(await page.locator("#tip").isVisible(), "the tour starts on a first visit");
+await takeTour("tour");
 
 // Panels.
 await page.mouse.move(300, 300);
@@ -161,6 +202,12 @@ await page.waitForFunction(() => window.dropocalypse?.sound.demo);
 check(await page.evaluate(() => dropocalypse.call.get("autoCycle")) === auto, "settings are remembered");
 if (shots) await page.screenshot({ path: path.join(shots, "phone-start.png") });
 await page.click("[data-source=demo]");
+check(await page.locator("#tip").isHidden(), "the tour doesn't come back");
+await page.click("#tour");
+await takeTour("phone-tour");
+await page.click("#tour");
+await page.click("#tip-skip");
+check(await page.locator("#tip").isHidden(), "the tour can be skipped");
 await page.click("#bar [data-panel=styles]");
 await page.waitForTimeout(800);
 if (shots) await page.screenshot({ path: path.join(shots, "phone.png") });

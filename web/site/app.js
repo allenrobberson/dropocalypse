@@ -110,6 +110,7 @@ function frame(now) {
     }
   }
   if (!sound.kind) previewSound(ms);
+  if (tour) placeTip();
   fitCanvas();
   call.frame(stage.width, stage.height);
   if (call.style() !== shownStyle) {
@@ -287,11 +288,13 @@ document.addEventListener("visibilitychange", keepAwake);
 
 /** Leaves the first screen. */
 function begin() {
+  const first = document.body.classList.contains("starting");
   $("start").hidden = true;
   bar.hidden = false;
   document.body.classList.remove("starting");
   keepAwake();
   stirred();
+  if (first && !tourSeen()) startTour();
 }
 
 // ---- Logos and text ----------------------------------------------------------------------------
@@ -664,6 +667,88 @@ function markStyle(scroll) {
   }
 }
 
+// ---- Tour ----------------------------------------------------------------------------------------
+// Bubbles that point at one button after another. The page keeps working underneath, so people can
+// press the button they are reading about. It starts by itself on a first visit.
+
+const TOUR_SEEN = "dropocalypse-tour";
+const tip = $("tip");
+const tourButton = (id) => bar.querySelector(`[data-panel=${id}]`);
+let tour = null;         // { steps, at } while it runs
+
+function tourSeen() {
+  try { return !!localStorage.getItem(TOUR_SEEN); } catch { return false; }
+}
+function tourSteps() {
+  return [
+    [tourButton("styles"), "Pick a style", `This is the style playing now. Press its name to see all ${call.styleCount()}, or use ‹ and › to flip through them.`],
+    [$("auto"), "Let it change on its own", "Auto switches styles for you. In the style list you can tick the ones it may use and set how often it changes."],
+    [tourButton("music"), "Choose the music", "Play your own songs or listen with the microphone. " +
+      (canShareSound ? "In Chrome or Edge you can also share a tab, such as Spotify or YouTube. " : "") + "Too jumpy or too calm? Change Sensitivity here."],
+    [tourButton("logo"), "Add your logo", "Put in up to 4 pictures or lines of text, and they move to the beat. You can remove a plain background here too." +
+      (phone ? "" : " Dropping a picture onto the page also works.")],
+    [tourButton("motion"), "Make it move your way", "Set how much your logo pulses, bounces and wobbles. Logo layers move its shapes or letters separately."],
+    [tourButton("look"), "Set the shape and brightness", "Choose Portrait 9:16 for TikTok and Reels, or fill the window. Beat flash and brightness are here as well."],
+    [$("record"), "Record a video", "Press once to start and again to stop. The video, with its music, is saved to your downloads."],
+    [$("full"), "Fill the screen", "Good for a TV or projector." + (phone ? "" : " The F key does the same, and Esc brings you back.")],
+    [$("tour"), "You're ready", `The toolbar hides while music plays. ${phone ? "Tap the screen" : "Move the mouse"} to bring it back. Press Tour to see these tips again.`],
+  ].filter(([button]) => !button.hidden);
+}
+function showTip(at) {
+  tour.at = at;
+  const [button, title, text] = tour.steps[at], last = at === tour.steps.length - 1;
+  showPanel("");
+  for (const b of bar.querySelectorAll(".pointed")) b.classList.remove("pointed");
+  button.classList.add("pointed");
+  button.scrollIntoView({ block: "nearest", inline: "center" });     // phones scroll the toolbar sideways
+  $("tip-title").textContent = title;
+  $("tip-text").textContent = text;
+  $("tip-count").textContent = `${at + 1} of ${tour.steps.length}`;
+  $("tip-back").hidden = !at;
+  $("tip-skip").hidden = last;
+  $("tip-next").textContent = last ? "Done" : "Next";
+  tip.hidden = false;
+  placeTip();
+  $("tip-next").focus({ preventScroll: true });
+}
+function startTour() {
+  tour = { steps: tourSteps(), at: 0 };
+  panel.classList.add("shared");
+  showTip(0);
+}
+function endTour() {
+  tour.steps[tour.at][0].classList.remove("pointed");
+  tour = null;
+  panel.classList.remove("shared");
+  tip.hidden = true;
+  try { localStorage.setItem(TOUR_SEEN, "1"); } catch { /* private window */ }
+  stirred();
+}
+/** Keeps the bubble at its button, and clear of an open panel. Runs every frame, as the toolbar can scroll and wrap. */
+function placeTip() {
+  const b = tour.steps[tour.at][0].getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, gap = 14, edge = 12;
+  const within = (x, most) => Math.max(edge, Math.min(x, most - edge));
+  let x = within(b.left + b.width / 2 - w / 2, innerWidth - w), y, fits = true;
+  const above = b.top > innerHeight / 2;
+  if (openPanel) {
+    const p = panel.getBoundingClientRect();
+    if (small.matches) {
+      y = p.top - h - gap;
+      fits = y >= edge;
+    } else {
+      const right = p.right + gap + w + edge <= innerWidth;
+      x = right ? p.right + gap : p.left - gap - w;
+      y = p.top;
+      fits = x >= edge;
+    }
+  } else y = above ? b.top - h - gap : b.bottom + gap;
+  tip.classList.toggle("beside", !!openPanel);
+  tip.classList.toggle("above", above);
+  tip.classList.toggle("away", !fits);        // no room: the panel matters more, and the bubble returns when it closes
+  tip.style.setProperty("--point", Math.max(18, Math.min(b.left + b.width / 2 - x, w - 22)) + "px");
+  tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
 // ---- Toolbar, keys and dropping files ------------------------------------------------------------
 
 let idleTimer;
@@ -672,7 +757,7 @@ function stirred() {
   document.body.classList.remove("idle");
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (!sound.kind || openPanel || bar.matches(":hover") || bar.querySelector(":focus-visible")) return stirred();
+    if (!sound.kind || openPanel || tour || bar.matches(":hover") || bar.querySelector(":focus-visible")) return stirred();
     document.body.classList.add("idle");
   }, 4000);
 }
@@ -691,6 +776,11 @@ function wire() {
   $("auto").onclick = toggleAuto;
   $("record").onclick = toggleRecording;
   $("full").onclick = toggleFull;
+  $("tour").onclick = startTour;
+  $("tip-next").onclick = () => { if (tour.at < tour.steps.length - 1) showTip(tour.at + 1); else endTour(); };
+  $("tip-back").onclick = () => showTip(tour.at - 1);
+  $("tip-skip").onclick = endTour;
+  $("first").hidden = tourSeen();
   $("full").hidden = !document.documentElement.requestFullscreen;
   document.addEventListener("fullscreenchange", () => { $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; });
   for (const b of bar.querySelectorAll("[data-panel]")) b.onclick = () => showPanel(openPanel === b.dataset.panel ? "" : b.dataset.panel);
@@ -712,7 +802,7 @@ function wire() {
     if (bar.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input:not([type=checkbox]), select")) return;
     const act = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), a: toggleAuto, f: toggleFull, r: toggleRecording,
       l: () => $("pick-logo").click(), g: () => { set("showLogo", get("showLogo") ? 0 : 1); refresh("logo"); },
-      t: () => { showPanel(""); clearTimeout(idleTimer); document.body.classList.toggle("idle", !wasIdle); }, Escape: () => showPanel("") }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      t: () => { showPanel(""); clearTimeout(idleTimer); document.body.classList.toggle("idle", !wasIdle); }, Escape: () => { if (openPanel || !tour) showPanel(""); else endTour(); } }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (act) { act(); e.preventDefault(); }
   });
   // T toggles, so it needs to know whether the toolbar was hidden before this key press woke it.

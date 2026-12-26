@@ -1,5 +1,7 @@
 # Installation
 
+Nothing to install: the [web version](https://allenrobberson.github.io/dropocalypse/) runs in your browser. See [[Web Version]] for how it differs from the app.
+
 Get every version from the **[latest release](https://github.com/allenrobberson/dropocalypse/releases/latest)**. Every release includes:
 
 | File | For |

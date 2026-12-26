@@ -1,5 +1,7 @@
 # Quick Start
 
+Want a look before you install? [Try Dropocalypse in your browser](https://allenrobberson.github.io/dropocalypse/). See [[Web Version]].
+
 1. Open **Dropocalypse** and play some music. On Windows and Linux it already listens to what the computer is playing. On a Mac, click **Audio** in the toolbar and pick the app you're playing music from (for example **Spotify**), and allow access when macOS asks. A mic or line-in works on all three.
 2. The visuals start reacting right away.
 3. Drag your logo onto the window, or press **L** to pick a file. A PNG with a transparent background looks best. Want more? Add up to 4 logos, or text, from the **Logo menu**.
