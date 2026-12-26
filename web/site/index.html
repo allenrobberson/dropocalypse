@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dropocalypse: try the music visualizer in your browser</title>
+<meta name="description" content="Make your logo dance to the beat. Try the free Dropocalypse music visualizer right in your browser, with nothing to install.">
+<meta name="theme-color" content="#191922">
+<meta property="og:title" content="Dropocalypse: try it in your browser">
+<meta property="og:description" content="The drop hits. Your logo goes off. A free music visualizer, with nothing to install.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://allenrobberson.github.io/dropocalypse/">
+<meta property="og:image" content="https://allenrobberson.github.io/dropocalypse/icon.png">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="starting">
+<main id="view"><canvas id="stage" width="640" height="360" aria-label="Music visuals"></canvas></main>
+
+<section id="start" aria-labelledby="start-title">
+  <div class="box">
+    <img src="icon.png" width="72" height="72" alt="">
+    <h1 id="start-title">Dropocalypse</h1>
+    <p class="lead">The drop hits. Your logo goes off.</p>
+    <p id="loading" role="status">Loading the visuals… <span id="percent"></span></p>
+    <div id="choices" hidden>
+      <button class="key primary" data-source="demo">Play the demo beat</button>
+      <button class="key" data-source="file">Play my own music</button>
+      <button class="key" data-source="mic">Listen with the microphone</button>
+      <button class="key" data-source="tab">Listen to a tab or this computer</button>
+    </div>
+    <p class="small">Your music and pictures never leave this device. Contains flashing lights.</p>
+  </div>
+</section>
+
+<div id="panel" hidden></div>
+
+<nav id="bar" aria-label="Controls" hidden>
+  <div class="group style">
+    <button class="key" id="prev" aria-label="Previous style">‹</button>
+    <button class="key name" data-panel="styles" aria-expanded="false"><span id="style-name">Style</span></button>
+    <button class="key" id="next" aria-label="Next style">›</button>
+    <button class="key" id="auto" aria-pressed="false">Auto</button>
+  </div>
+  <div class="group">
+    <button class="key" data-panel="music" aria-expanded="false">Music</button>
+    <button class="key" data-panel="logo" aria-expanded="false">Logo</button>
+    <button class="key" data-panel="motion" aria-expanded="false">Motion</button>
+    <button class="key" data-panel="look" aria-expanded="false">Look</button>
+    <button class="key" id="record" aria-pressed="false"><i class="dot"></i><span>Record</span></button>
+    <button class="key" id="full">Full screen</button>
+    <button class="key" data-panel="about" aria-expanded="false">About</button>
+  </div>
+  <a class="key primary" id="get" href="https://github.com/allenrobberson/dropocalypse/releases/latest" target="_blank" rel="noopener">Get the app</a>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop" hidden><p>Drop a logo, a song or .milk presets</p></div>
+<input type="file" id="pick-logo" accept="image/*" multiple hidden>
+<input type="file" id="pick-music" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.ogg" multiple hidden>
+<input type="file" id="pick-milk" accept=".milk" multiple hidden>
+<audio id="player" hidden></audio>
+<script>window.APP_VERSION = "__VERSION__";</script>
+<script src="dropocalypse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

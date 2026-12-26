@@ -19,4 +19,5 @@ DerivedData/
 *.provisionprofile
 *.mobileprovision
 .cook/
+node_modules/
 build/

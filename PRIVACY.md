@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: November 17, 2026_
+_Last updated: December 26, 2026_
 
 Dropocalypse is a free music visualizer for Mac, Windows and Linux. It is made to keep what you do private.
 
@@ -38,6 +38,10 @@ The **Microsoft Store edition** is updated by the Microsoft Store, so it never c
 ## Network use: phone remote
 
 The **Phone remote** is off until you turn it on. While it's on, Dropocalypse runs a small web server that only answers devices on your local network (your Wi-Fi or your phone's hotspot). It never connects to the internet for this. A phone has to scan a one-time pairing code before it can change anything; the page it opens talks only to your computer. Pictures you send from the phone go straight to the app over your local network, the same as dropping a file on it. Dropocalypse keeps a random key for each paired phone in its settings so the phone can reconnect; **Disconnect phones** deletes them. Turning Phone remote off stops the server.
+
+## The web version
+
+The [web version](https://allenrobberson.github.io/dropocalypse/) runs entirely in your browser. The sound it listens to, the pictures you add and the videos you record are handled on your device and are **never uploaded**. Your browser asks before the page can use a microphone or shared sound. Your slider settings are kept in your browser's storage for that page; your logos and music are not kept. The page has no analytics and sets no cookies. It is hosted by GitHub Pages, so GitHub receives what any web request contains, such as your IP address (see the GitHub Privacy Statement above).
 
 ## No tracking
 

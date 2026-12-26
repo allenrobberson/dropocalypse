@@ -7,6 +7,11 @@
 <p align="center">Make your logo dance to the beat. <b>Free music visualizer</b> for DJs, streamers &amp; venues. Record clips for <b>TikTok, Reels &amp; YouTube</b>. Mac, Windows &amp; Linux.</p>
 
 <p align="center">
+  <a href="https://allenrobberson.github.io/dropocalypse/"><img src="https://img.shields.io/badge/%E2%96%B6%20Try%20it%20now-in%20your%20browser-ff4fa8?style=for-the-badge&labelColor=191922" height="44" alt="Try it now in your browser"></a><br>
+  <sub><b><a href="https://allenrobberson.github.io/dropocalypse/">Try it now</a></b> with nothing to install: all 41 styles, your own music and your own logo.</sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/allenrobberson/dropocalypse/releases/latest"><img src="https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
   &nbsp;
   <a href="https://github.com/allenrobberson/dropocalypse/releases/latest"><img src="https://img.shields.io/badge/Download-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>

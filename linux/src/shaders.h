@@ -3,6 +3,9 @@
 // Conventions match the other versions: `uv` (0,0) is the top-left of the picture. OpenGL puts
 // row 0 of a render target at the bottom, so samples of the feedback buffer flip y (fbTex()).
 // Logo textures are uploaded top row first and are sampled with uv as is.
+//
+// The web version compiles these same shaders as GLSL ES 3.00 (compileShader() swaps the first
+// line). GL_ES marks the few places where WebGL 2 lacks something: border colors, buffer textures.
 #pragma once
 
 static const char* kCommonVS = R"GLSL(#version 330 core
@@ -76,7 +79,15 @@ vec3 chromeField(vec2 uv) {
     return col * (0.85 + bass * 0.3);
 }
 
+#ifdef GL_ES
+vec3 fbTex(vec2 t) {
+    vec2 st = vec2(t.x, 1.0 - t.y);
+    vec2 edge = clamp(min(st, 1.0 - st) * vec2(textureSize(tex0, 0)) + 0.5, 0.0, 1.0);   // black border
+    return texture(tex0, st).rgb * edge.x * edge.y;
+}
+#else
 vec3 fbTex(vec2 t) { return texture(tex0, vec2(t.x, 1.0 - t.y)).rgb; }
+#endif
 
 // Full Kaleidoscope: a mandala that fills the frame. Four-way mirror always;
 // a diagonal fold fades in and out so the same picture sometimes reads as eight-way.
@@ -400,10 +411,18 @@ layout(std140) uniform SignalCB {
     int sigPad0;
     int sigPad1;
 };
+#ifdef GL_ES
+uniform sampler2D sigSamples;   // 560 x 1
+#else
 uniform samplerBuffer sigSamples;
+#endif
 out vec4 vColor;
 
+#ifdef GL_ES
+float sigLoad(int i) { return texelFetch(sigSamples, ivec2(clamp(i, 0, 559), 0), 0).r; }
+#else
 float sigLoad(int i) { return texelFetch(sigSamples, clamp(i, 0, 559)).r; }
+#endif
 float sigWave(int i) { return sigLoad(i); }
 float sigBand(int i) { return sigLoad(512 + i); }
 
@@ -620,6 +639,15 @@ out vec4 fragColor;
 uniform sampler2D tex0;          // trilinear, border = transparent black
 void main() {
     vec4 c = texture(tex0, uv, mipBias); // premultiplied alpha
+#ifdef GL_ES
+    // See-through border: fade out over the outermost half texel of the mip level in use, so the
+    // blurred glow never ends in a hard-edged box.
+    vec2 size = vec2(textureSize(tex0, 0));
+    vec2 texels = fwidth(uv) * size;
+    float lod = max(log2(max(max(texels.x, texels.y), 1e-4)) + mipBias, 0.0);
+    vec2 edge = clamp(min(uv, 1.0 - uv) * max(size / exp2(lod), 1.0) * 2.0, 0.0, 1.0);
+    c *= edge.x * edge.y;
+#endif
     vec3 tinted = mix(c.rgb, vec3(tintR, tintG, tintB) * c.a, tintAmount);
     fragColor = vec4(tinted, c.a) * opacity;
 }
