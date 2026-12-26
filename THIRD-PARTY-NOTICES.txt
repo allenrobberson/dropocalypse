@@ -27,6 +27,10 @@ file next to the app (libprojectM-4.dylib on Mac, projectM-4.dll on Windows,
 libprojectM-4.so on Linux) and loaded at run time, so you can replace it with your own
 compatible build of projectM.
 
+The web version is the one exception: a web page can't load a separate library file, so projectM
+is compiled, unmodified, into dropocalypse.wasm. Everything needed to change projectM and rebuild
+that file is public: run web/build.sh from https://github.com/allenrobberson/dropocalypse.
+
 Source code: the exact version used is commit 9e26f5b5bf89b015f197a16a61bcb21f4946d985:
   https://github.com/projectM-visualizer/projectm/tree/9e26f5b5bf89b015f197a16a61bcb21f4946d985
 Dropocalypse builds it with scripts/build-projectm.sh (Mac, Linux) and

@@ -1401,6 +1401,12 @@ static GLuint compileShader(GLenum type, const char* src, const char* name, std:
     std::string text = src;
     size_t inc = text.find("#include LOGO_BLOCK");
     if (inc != std::string::npos) text.replace(inc, std::strlen("#include LOGO_BLOCK"), kLogoBlock);
+#ifdef __EMSCRIPTEN__
+    static const char kDesktopHeader[] = "#version 330 core";
+    if (text.rfind(kDesktopHeader, 0) == 0)
+        text.replace(0, sizeof(kDesktopHeader) - 1,
+                     "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;");
+#endif
     GLuint sh = glCreateShader(type);
     const char* p = text.c_str();
     glShaderSource(sh, 1, &p, nullptr);
@@ -1510,7 +1516,18 @@ bool Renderer::init(std::wstring& error) {
     uboLogo_ = makeUBO(sizeof(LogoCB), 2);
     uboSignal_ = makeUBO(sizeof(SignalCB), 3);
 
-    // 512 wave samples + 48 band levels, read by the signal shader through a buffer texture.
+    // 512 wave samples + 48 band levels, read by the signal shader through a buffer texture
+    // (a 560 x 1 texture on the web, which has no buffer textures).
+#ifdef __EMSCRIPTEN__
+    glGenTextures(1, &sampleTex_);
+    glBindTexture(GL_TEXTURE_2D, sampleTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 560, 1, 0, GL_RED, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+#else
     glGenBuffers(1, &sampleTbo_);
     glBindBuffer(GL_TEXTURE_BUFFER, sampleTbo_);
     glBufferData(GL_TEXTURE_BUFFER, 560 * sizeof(float), nullptr, GL_STREAM_DRAW);
@@ -1519,6 +1536,7 @@ bool Renderer::init(std::wstring& error) {
     glTexBuffer(GL_TEXTURE_BUFFER, GL_R32F, sampleTbo_);
     glBindTexture(GL_TEXTURE_BUFFER, 0);
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
+#endif
 
     glGenVertexArrays(1, &emptyVao_);
     glGenVertexArrays(1, &geomVao_);
@@ -1756,11 +1774,20 @@ void Renderer::drawGpuSignal(const VisualScene& scene, const AudioSnapshot& audi
     float packed[560] = {};
     for (int i = 0; i < Spectrum::WaveCount; ++i) packed[i] = spectrum_.wave[i];
     for (int i = 0; i < Spectrum::BandCount; ++i) packed[512 + i] = spectrum_.bands[i];
+#ifdef __EMSCRIPTEN__
+    const GLenum sampleTarget = GL_TEXTURE_2D;
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(sampleTarget, sampleTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexSubImage2D(sampleTarget, 0, 0, 0, 560, 1, GL_RED, GL_FLOAT, packed);
+#else
+    const GLenum sampleTarget = GL_TEXTURE_BUFFER;
     glBindBuffer(GL_TEXTURE_BUFFER, sampleTbo_);
     glBufferData(GL_TEXTURE_BUFFER, sizeof(packed), packed, GL_STREAM_DRAW);
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_BUFFER, sampleTex_);
+    glBindTexture(sampleTarget, sampleTex_);
+#endif
     glActiveTexture(GL_TEXTURE0);
     glUseProgram(progSignal_);
     glBindVertexArray(emptyVao_);
@@ -1855,7 +1882,7 @@ void Renderer::drawGpuSignal(const VisualScene& scene, const AudioSnapshot& audi
     }
 
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_BUFFER, 0);
+    glBindTexture(sampleTarget, 0);
     glActiveTexture(GL_TEXTURE0);
 }
 
@@ -1871,6 +1898,9 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
     auto nowT = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(nowT - last_).count();
     last_ = nowT;
+#ifdef __EMSCRIPTEN__
+    dt = std::min(dt, 0.1f);   // browsers stop drawing hidden tabs: don't jump when they come back
+#endif
     double now = std::chrono::duration<double>(nowT - start_).count();
     float t = (float)now;
 
@@ -2013,7 +2043,9 @@ void Renderer::render(GLuint target, int width, int height, AudioAnalysis& analy
     if (additiveCount > 0 || overCount > 0) {
         glBindVertexArray(geomVao_);
         glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
+#ifndef __EMSCRIPTEN__   // WebGL would clear all of it to zero every frame
         glBufferData(GL_ARRAY_BUFFER, sizeof(GeomVertex) * MaxVertices, nullptr, GL_STREAM_DRAW); // orphan
+#endif
         if (additiveCount > 0)
             glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(GeomVertex) * additiveCount, verts);
         if (overCount > 0)

@@ -2,7 +2,8 @@
 # Make a GitHub release easy for non-technical people:
 #   1. plain-English labels on every download (the file names stay the same,
 #      so the in-app updater and old links keep working)
-#   2. a "pick your computer and click" box at the top of the release notes
+#   2. a "try it in your browser" link and a "pick your computer and click" box at the top of the
+#      release notes
 # Usage: scripts/release-friendly.sh 1.3.1      (needs GH_TOKEN and GITHUB_REPOSITORY)
 set -euo pipefail
 
@@ -11,6 +12,7 @@ TAG="v$VER"
 REPO="${GITHUB_REPOSITORY:-allenrobberson/dropocalypse}"
 BASE="https://github.com/$REPO/releases/download/$TAG"
 STORE="https://apps.microsoft.com/detail/9N1TJ9D5R5C8"
+WEB="https://allenrobberson.github.io/dropocalypse/"
 
 label_for() {
   case "$1" in
@@ -45,6 +47,10 @@ body="$(gh release view "$TAG" --repo "$REPO" --json body --jq .body)"
 if ! grep -qF "$MARK" <<<"$body"; then
   {
     echo "$MARK"
+    echo "## ▶️ [Try it now in your browser]($WEB)"
+    echo
+    echo "Nothing to install: all the styles, with your own music and logo."
+    echo
     echo "## ⬇️ Download Dropocalypse (free)"
     echo
     echo "**Pick your computer and click. That's it.**"
