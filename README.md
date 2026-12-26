@@ -1,3 +1,7 @@
+<p align="center"><a href="https://allenrobberson.github.io/dropocalypse/"><img src="docs/media/try-it-now.jpg" width="100%" alt="Try it now: free in your browser, nothing to install"></a></p>
+
+<p align="center"><b><a href="https://allenrobberson.github.io/dropocalypse/">Try it now in your browser</a></b>: all 41 styles, with your own music and your own logo. Works on computers and phones.</p>
+
 <p align="center"><img src="docs/media/icon-mark.png" width="120" alt="Dropocalypse icon: rainbow equalizer bars inside a neon teardrop"></p>
 
 # Dropocalypse
@@ -5,11 +9,6 @@
 <p align="center"><b>The drop hits. Your logo goes off.</b></p>
 
 <p align="center">Make your logo dance to the beat. <b>Free music visualizer</b> for DJs, streamers &amp; venues. Record clips for <b>TikTok, Reels &amp; YouTube</b>. Mac, Windows &amp; Linux.</p>
-
-<p align="center">
-  <a href="https://allenrobberson.github.io/dropocalypse/"><img src="https://img.shields.io/badge/%E2%96%B6%20Try%20it%20now-in%20your%20browser-ff4fa8?style=for-the-badge&labelColor=191922" height="44" alt="Try it now in your browser"></a><br>
-  <sub><b><a href="https://allenrobberson.github.io/dropocalypse/">Try it now</a></b> with nothing to install: all 41 styles, your own music and your own logo.</sub>
-</p>
 
 <p align="center">
   <a href="https://github.com/allenrobberson/dropocalypse/releases/latest"><img src="https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>

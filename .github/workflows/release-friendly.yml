@@ -1,6 +1,6 @@
 name: Friendly release page
 
-# Adds plain-English download labels and a "click here" box to an existing release.
+# Adds plain-English download labels, a "click here" box and "Try it now" links to an existing release.
 # The Build workflow does this automatically for new releases; run this one by hand
 # for a release that was published before it existed.
 # With "refresh_guide" it also swaps in docs/Dropocalypse-User-Guide.pdf from main (and updates its
