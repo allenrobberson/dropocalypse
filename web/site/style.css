@@ -31,6 +31,7 @@ body.idle { cursor: none; }
 #start h1 { margin: 6px 0 0; font-size: 32px; line-height: 1.1; }
 #start .lead { margin: 6px 0 18px; }
 #choices { display: grid; gap: 11px; }
+#first { margin: 0 0 3px; font-size: 14px; color: var(--dim); }
 .small { margin: 16px 0 0; font-size: 13px; color: var(--dim); }
 
 /* Toolbar */
@@ -85,6 +86,20 @@ input[type=text], select { width: 100%; min-height: 44px; padding: 8px 10px; bor
 kbd { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 5px; background: var(--key); color: var(--label);
   font: inherit; font-size: 13px; text-align: center; }
 
+/* Tour: a speech bubble that points at one button after another */
+#tip { position: fixed; z-index: 8; top: 0; left: 0; width: min(330px, calc(100vw - 24px)); padding: 14px 16px 16px;
+  border-radius: 14px; background: #2b2b3a; border: 2px solid var(--pink); box-shadow: 0 5px 0 var(--base); }
+#tip h2 { margin: 0; font-size: 18px; }
+#tip p { margin: 6px 0 14px; font-size: 15px; }
+#tip-count { font-size: 13px; color: var(--dim); }
+#tip .key { padding: 6px 12px; }
+#tip .arrow { position: absolute; left: var(--point); width: 16px; height: 16px; background: #2b2b3a; transform: translateX(-50%) rotate(45deg);
+  border: 2px solid var(--pink); border-width: 2px 0 0 2px; top: -10px; }
+#tip.above .arrow { top: auto; bottom: -10px; border-width: 0 2px 2px 0; }
+#tip.beside .arrow { display: none; }
+#tip.away, body.idle #tip { visibility: hidden; }
+#bar .key.pointed { outline: 3px solid #fff; outline-offset: -3px; }
+
 #toast { position: fixed; z-index: 20; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); max-width: min(92vw, 460px);
   padding: 11px 16px; border-radius: 10px; background: #2b2b3a; border: 1px solid var(--rim); transform: translateX(-50%);
   width: max-content; visibility: hidden; }
@@ -108,6 +123,7 @@ kbd { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 5
   body.idle #bar { transform: translateY(105%); }
   #panel { top: auto; left: 0; right: 0; width: auto; bottom: calc(128px + env(safe-area-inset-bottom)); max-height: 52%;
     border-radius: 16px 16px 0 0; border-width: 1px 0 0; }
+  #panel.shared { max-height: max(150px, min(52%, 100% - 400px)); }   /* leaves room for the tour's bubble */
   #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top)); }
 }
 /* Phones on their side. */

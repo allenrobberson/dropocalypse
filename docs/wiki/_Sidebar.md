@@ -2,6 +2,8 @@
 
 **[⬇️ Download](https://github.com/allenrobberson/dropocalypse/releases/latest)**
 
+**[▶️ Try it in your browser](https://allenrobberson.github.io/dropocalypse/)**
+
 **Using it**
 - [Installation](Installation)
 - [Quick Start](Quick-Start)
@@ -11,6 +13,7 @@
 - [Controls and Settings](Controls-and-Settings)
 - [Keyboard Shortcuts](Keyboard-Shortcuts)
 - [Phone Remote](Phone-Remote)
+- [Web Version](Web-Version)
 
 **Shows and help**
 - [Live Shows and TVs](Live-Shows-and-TVs)

@@ -23,6 +23,8 @@ Dropocalypse is a free Winamp / MilkDrop-style music visualizer for **Mac, Windo
 
 ## Start here
 
+Not ready to install? [Try it in your browser](https://allenrobberson.github.io/dropocalypse/). See [[Web Version]].
+
 1. [[Installation]]: download and open it on Mac, Windows or Linux
 2. [[Quick Start]]: from first launch to full-screen visuals in a minute
 3. [[Audio Sources]]: choose what Dropocalypse listens to

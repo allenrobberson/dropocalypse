@@ -363,6 +363,72 @@ def latest_releases(count=2):
     return out
 
 
+WEB_LINK = ('<a href="https://allenrobberson.github.io/dropocalypse/" color="#C2187A">'
+            'allenrobberson.github.io/dropocalypse</a>')
+
+
+def web_version():
+    s = section(12, "The web version")
+    s.append(P(f"Open <b>{WEB_LINK}</b> to use Dropocalypse in a web browser on a computer or phone. It's free, with "
+               "nothing to install and no account. It has all 32 styles and the 9 MilkDrop presets, with your own "
+               "music and logo. For live shows, use the app.", body))
+    s.append(Spacer(1, 4))
+    s.append(shot("web-styles.jpg", 5.2 * inch, "The web version, with its style list open"))
+    s.append(Spacer(1, 6))
+    s += steps([
+        "Open the page and choose what it listens to. <b>Play the demo beat</b> is the quickest way to see it move.",
+        "Open <b>Logo</b> and press <b>Add a picture</b> or <b>Add text</b>. <b>Remove background</b> clears a plain "
+        "background.",
+        "Pick a style from the list, or press <b>Auto</b> to let them change on their own.",
+        "Press <b>Full screen</b>. The toolbar hides while music plays; move the mouse or tap to bring it back.",
+    ])
+    s.append(CondPageBreak(3.4 * inch))
+    s.append(sub("Take the tour"))
+    s.append(P("On your first visit, speech bubbles point at one button at a time and say what it does. Press <b>Next</b> "
+               "to move on or <b>Skip</b> to close them. The buttons still work, so try each one as you read. Press "
+               "<b>Tour</b> in the toolbar to see the bubbles again.", body))
+    s.append(Spacer(1, 4))
+    s.append(shot("web-tour.jpg", 4.0 * inch, "A tour bubble pointing at the Logo button"))
+    s.append(CondPageBreak(2.6 * inch))
+    s.append(sub("What it can listen to"))
+    s.append(table(["Source", "Where it works"], [
+        ["<b>Demo beat</b>, or <b>your own music files</b>", "Every current browser, on computers and phones"],
+        ["<b>Microphone or line-in</b>", "Every current browser, after you allow the microphone"],
+        ["<b>A browser tab</b>", "Chrome and Edge on a computer"],
+        ["<b>The whole computer</b>", "Chrome and Edge on Windows, and recent Chrome on macOS 14.2 or later"],
+    ], [2.9 * inch, 3.6 * inch]))
+    s.append(Spacer(1, 6))
+    s.append(tip_box("To share a tab or the whole computer, pick it in the browser's window and turn on the <b>share "
+                     "audio</b> switch there. The browser asks every time."))
+    s.append(CondPageBreak(3.6 * inch))
+    s.append(sub("Web version or app?"))
+    s.append(table(["", "Web version", "App"], [
+        ["<b>Styles</b>", "All 41, plus .milk files you add", "All 41, plus whole folders of presets"],
+        ["<b>Other programs' sound</b>", "By sharing a tab or screen each time", "Directly"],
+        ["<b>Recording</b>", "1080p on computers, 720p on phones; MP4 or WebM, saved to your downloads", "MP4 up to 4K"],
+        ["<b>Logos</b>", "Up to 4, chosen again on each visit", "Up to 4 plus corner logos, remembered"],
+        ["<b>Phone remote, detached controls</b>", "No", "Yes"],
+        ["<b>Works offline</b>", "No", "Yes"],
+    ], [1.7 * inch, 2.6 * inch, 2.2 * inch]))
+    s.append(Spacer(1, 8))
+    s.append(side_by_side(
+        shot("web-phone.jpg", 1.6 * inch, "On a phone"),
+        [P("<b>On a phone</b> the toolbar sits at the bottom. Swipe its lower row for more buttons. Phones can't share "
+           "another app's sound with a web page, so play a file or use the microphone.", body),
+         Spacer(1, 4),
+         P("<b>For TikTok and Reels</b>, choose <b>Portrait 9:16</b> under <b>Look</b> before you press "
+           "<b>Record</b>.", body),
+         Spacer(1, 4),
+         P("<b>Private.</b> Your music, pictures and recordings stay on your device. Nothing is uploaded and there is "
+           "no tracking. Slider settings, and whether you have seen the tour, are kept in your browser; logos, songs and added presets are forgotten when "
+           "you close the page.", body),
+         Spacer(1, 4),
+         P("<b>Jerky or blank?</b> Close other tabs, update the browser and check that its hardware acceleration is "
+           "on. The page needs WebGL 2.", small)],
+        widths=[2.0 * inch, 4.5 * inch]))
+    return s
+
+
 def build():
     s = []
     s.append(PageBreak())  # page 1 is the drawn cover
@@ -371,7 +437,8 @@ def build():
     s.append(P("Contents", h1))
     items = ["Install on Mac", "Install on Windows", "Install on Linux", "Quick start", "The toolbar",
              "Logo, Motion, Audio and Look settings", "The 32 visual styles", "Keyboard shortcuts",
-             "Setting up for a live show", "Troubleshooting", "Where your settings are saved, and how to remove the app"]
+             "Setting up for a live show", "Troubleshooting", "Where your settings are saved, and how to remove the app",
+             "The web version"]
     rows = []
     for i, name in enumerate(items, 1):
         c = SECTION_COLORS[(i - 1) % len(SECTION_COLORS)]
@@ -391,6 +458,8 @@ def build():
     s.append(P("Dropocalypse is a free music visualizer for Mac, Windows and Linux in the spirit of "
                "Winamp and MilkDrop. It listens to music and turns it into swirling, zooming, pulsing visuals, "
                "while your logo sits on top and pulses, squashes, bounces, slides and wobbles to the bass.", body))
+    s.append(P("<b>Want to try it first?</b> It also runs in your web browser, with nothing to install, at "
+               f"<b>{WEB_LINK}</b>. See section 12.", body))
     s.append(Spacer(1, 12))
     s.append(P("What's new", h2))
     news = []
@@ -959,6 +1028,9 @@ def build():
           "<b>github.com/sponsors/allenrobberson</b>. Sponsorships cover the yearly Apple Developer "
           "membership that keeps the Mac app signed, and the time spent on new styles and features.", body),
     ]))
+
+    # ---- Web version
+    s += web_version()
     return s
 
 
