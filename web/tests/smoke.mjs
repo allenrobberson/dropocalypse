@@ -45,21 +45,14 @@ async function open(viewport) {
   page.on("response", (r) => { if (r.status() >= 400) check(false, r.status() + " " + r.url()); });
 
   await page.goto(url);
-  await page.waitForFunction(() => window.dropocalypse?.sound.demo, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.dropocalypse?.sound.demo, null, { timeout: 90000 });
   return page;
 }
 
-const page = await open({ width: 1280, height: 720 });
-check(true, "the page loads");
-if (shots) await page.screenshot({ path: path.join(shots, "start.png") });
-
-await page.click("[data-source=demo]");
-await page.waitForTimeout(2500);
-check(await page.evaluate(() => dropocalypse.call.beats()) > 2, "the demo beat is heard");
-
-// Styles, shared out over a few small windows because drawing here is on the CPU.
+// Styles, shared out over two small windows because drawing here is on the CPU. Nothing else is open
+// meanwhile: a full-size window beside them can starve the rest on a build machine.
 async function drawStyles(part, parts) {
-  const page = await open({ width: 480, height: 270 });
+  const page = await open({ width: 384, height: 216 });
   await page.click("[data-source=demo]");
   const out = await page.evaluate(async ([part, parts]) => {
     const { call } = dropocalypse, canvas = document.getElementById("stage"), gl = canvas.getContext("webgl2"), out = [];
@@ -91,7 +84,7 @@ async function drawStyles(part, parts) {
   await page.close();
   return out;
 }
-const result = (await Promise.all([0, 1, 2].map((part) => drawStyles(part, 3)))).flat().sort((a, b) => a.i - b.i);
+const result = (await Promise.all([0, 1].map((part) => drawStyles(part, 2)))).flat().sort((a, b) => a.i - b.i);
 check(result.length === 41, `41 styles (found ${result.length})`);
 // Kaleido Bloom is only a small flower in the middle, in the desktop apps too.
 for (const s of result)
@@ -106,6 +99,14 @@ if (shots) {
   await sheet.screenshot({ path: path.join(shots, "styles.png") });
   await sheet.close();
 }
+
+const page = await open({ width: 1280, height: 720 });
+check(true, "the page loads");
+if (shots) await page.screenshot({ path: path.join(shots, "start.png") });
+
+await page.click("[data-source=demo]");
+await page.waitForTimeout(2500);
+check(await page.evaluate(() => dropocalypse.call.beats()) > 2, "the demo beat is heard");
 
 // Panels.
 await page.mouse.move(300, 300);
