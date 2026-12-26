@@ -1,5 +1,7 @@
 # Dropocalypse
 
+<a href="https://allenrobberson.github.io/dropocalypse/"><img src="https://github.com/allenrobberson/dropocalypse/raw/main/docs/media/try-it-now.jpg" width="100%" alt="Try it now: free in your browser, nothing to install"></a>
+
 **The drop hits. Your logo goes off.**
 
 Make your logo dance to the beat. **Free music visualizer** for DJs, streamers & venues. Record clips for **TikTok, Reels & YouTube**. Mac, Windows & Linux.
