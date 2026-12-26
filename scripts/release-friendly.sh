@@ -3,7 +3,8 @@
 #   1. plain-English labels on every download (the file names stay the same,
 #      so the in-app updater and old links keep working)
 #   2. a "pick your computer and click" box at the top of the release notes
-#   3. a "Try it now" link above that box, and another at the end of the notes, by the downloads
+#   3. a "Try it now" link above that box, one in its table, and one at the end of the notes, by the
+#      downloads
 # Safe to run again: it only adds what is missing.
 # Usage: scripts/release-friendly.sh 1.3.1      (needs GH_TOKEN and GITHUB_REPOSITORY)
 set -euo pipefail
@@ -70,13 +71,21 @@ if ! grep -qF "$MARK" <<<"$body"; then
   changed=1
 fi
 
-# 3. "Try it now" at the top, and at the end next to the downloads (each added once)
+# 3. "Try it now" at the top, first in the download table, and at the end next to the downloads
+#    (each added once)
 TOP="<!-- try-it-now -->"
 END="<!-- try-it-now-end -->"
 TRY="## ▶️ [Try it now in your browser]($WEB)
 
 Nothing to install: all the styles, with your own music and logo."
 BANNER="<a href=\"$WEB\"><img src=\"https://github.com/$REPO/raw/main/docs/media/try-it-now.jpg\" width=\"100%\" alt=\"Try it now: free in your browser, nothing to install\"></a>"
+ROW="| 🌐 **Any device** | **[Try it now in your browser]($WEB)**, on a computer or phone. Nothing to install. |"
+if ! grep -qF "$ROW" <<<"$body"; then
+  # After the table's |---|---| line, which is the first one below the marker.
+  body="$(ROW="$ROW" MARK="$MARK" awk '{ print } index($0, ENVIRON["MARK"]) { box = 1 }
+    box && /^\|---\|---\|/ { print ENVIRON["ROW"]; box = 0 }' <<<"$body")"
+  changed=1
+fi
 if ! grep -qF "$TOP" <<<"$body"; then
   body="$TOP
 $BANNER
